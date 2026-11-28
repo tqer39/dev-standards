@@ -60,6 +60,9 @@ func TestSharedGuidanceDeliveryRollbackAndConflict(t *testing.T) {
 			if !strings.Contains(shared, "## CORE-TYPESCRIPT-TSRS") || !strings.Contains(shared, "#### tsc との併用") {
 				t.Fatal("TypeScript の型チェックに関する共通ルールが配布されていない")
 			}
+			if !strings.Contains(shared, "## CORE-DEPENDABOT-ALERTS") || !strings.Contains(shared, "#### dismiss の条件") {
+				t.Fatal("Dependabot アラートの消化に関する共通ルールが配布されていない")
+			}
 			if tc.instructions == "rulesync" {
 				entry := read(t, tree.Root, rulesyncEntryPath)
 				if !strings.Contains(entry, `targets: ["*"]`) || !strings.Contains(entry, "`.standards/rules.md`") {
@@ -93,7 +96,7 @@ func TestSharedGuidanceDeliveryRollbackAndConflict(t *testing.T) {
 }
 
 func TestSharedGuidanceUpgradeFromPreviousGuidance(t *testing.T) {
-	for _, rule := range []string{"PROCESS-PROJECT-TRACKING", "PROCESS-AI-DISCLOSURE", "PROCESS-JAPANESE-WRITING", "PROCESS-WORKTREE", "CORE-TYPESCRIPT-TSRS"} {
+	for _, rule := range []string{"PROCESS-PROJECT-TRACKING", "PROCESS-AI-DISCLOSURE", "PROCESS-JAPANESE-WRITING", "PROCESS-WORKTREE", "CORE-TYPESCRIPT-TSRS", "CORE-DEPENDABOT-ALERTS"} {
 		t.Run(rule, func(t *testing.T) {
 			tree := adoptWithAutomation(t)
 			path := ".standards/rules.md"
