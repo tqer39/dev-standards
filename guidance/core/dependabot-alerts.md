@@ -79,6 +79,17 @@ gh api --paginate "repos/{owner}/{repo}/dependabot/alerts?state=open&per_page=10
     (.security_vulnerability.first_patched_version.identifier // "-")] | @tsv'
 ```
 
+dismiss したアラートは、修正版が出ても open に戻らず、この一覧に出ない。
+修正版がないことを理由に dismiss したアラートは、次のコマンドで別に確かめる。
+修正版の欄が `-` でなくなったアラートは、open に戻して消化する。
+
+```sh
+gh api --paginate "repos/{owner}/{repo}/dependabot/alerts?state=dismissed&per_page=100" \
+  --jq '.[] | select(.dismissed_reason == "tolerable_risk")
+    | [.number, .dependency.package.name,
+      (.security_vulnerability.first_patched_version.identifier // "-")] | @tsv'
+```
+
 依存を変える作業の開始時と、定期の保守で確認する。期限を過ぎたアラートがあれば、ほかの依存の更新より先に消化する。
 
 ## Renovate との関係
