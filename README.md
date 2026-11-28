@@ -105,9 +105,11 @@ tsrs は実験版のため、安定版になるまでは tsc の型チェック�
 
 Dependabot アラートを open のまま残さないための[共通ルール](guidance/core/dependabot-alerts.md)を配布します。
 利用先では Dependabot アラートを有効にし、critical と high は検知から 7 日以内、medium と low は 30 日以内に消化します。
+修正版が検知より後に公開された場合は、修正版の公開日から数えます。
 消化は、修正版への更新、使っていない依存の削除、理由を書いた dismiss の順に試します。
 「あとで直す」ための dismiss はせず、もう使っていないリポジトリはアーカイブします。
-待機期間のために期限内に修正版を取り込めない場合の例外は、`CORE-DEPENDENCY-INTAKE` の手順に従います。
+待機期間の例外を入れてよい条件（critical と high で、待つと期限を越える場合だけ）はこのルールで決め、
+設定名と手順は `CORE-DEPENDENCY-INTAKE` に従います。
 自律保守または rulesync の共通入口を導入した利用先へ `.standards/rules.md` として届きます。
 `check` はネットワークと認証を使わないので、アラートを判定せず `review_required` と報告します。
 既存利用先への配布には採用版の更新計画と適用が必要です。

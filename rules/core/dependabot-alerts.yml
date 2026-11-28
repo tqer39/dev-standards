@@ -14,7 +14,7 @@
   "remediation": {
     "mode": "assisted",
     "handler": "dependabot-alerts",
-    "instructions": "Dependabot アラートを有効にし、open のアラートを gh api で一覧にする。critical と high は検知から 7 日以内、medium と low は 30 日以内に、修正版への更新、使っていない依存の削除、理由を書いた dismiss の順で消化する。待機期間の例外は CORE-DEPENDENCY-INTAKE の手順に従う。"
+    "instructions": "Dependabot アラートを有効にし、open のアラートを gh api で一覧にする。critical と high は起点の日（検知の日。修正版の公開や open への戻しが後ならその日）から 7 日以内、medium と low は 30 日以内に、修正版への更新、使っていない依存の削除、理由を書いた dismiss の順で消化する。待機期間の例外を入れてよい条件はこのルールで決め、設定名と手順だけ CORE-DEPENDENCY-INTAKE に従う。"
   },
   "guidance": "guidance/core/dependabot-alerts.md",
   "references": [
