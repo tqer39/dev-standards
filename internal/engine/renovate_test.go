@@ -34,6 +34,10 @@ func TestRenovateProtectionIsOfflineAndAdvisory(t *testing.T) {
 		{"negative", strings.Replace(protectedRenovate, "'mise.toml'", "'!mise.toml'", 1), "warn"},
 		{"wrong-rules-type", `{packageRules:{}}`, "warn"},
 		{"wrong-rule-type", `{packageRules:[1]}`, "warn"},
+		{"oversized", strings.Repeat("[", 65537), "warn"},
+		{"force", strings.Replace(protectedRenovate, "packageRules:", "force:{enabled:true}, packageRules:", 1), "warn"},
+		{"manager-override", strings.Replace(protectedRenovate, "packageRules:", "mise:{enabled:true}, packageRules:", 1), "warn"},
+		{"case-override", strings.Replace(protectedRenovate, "automerge: false},", "automerge: false}, {matchFileNames:['MISE.toml'], enabled:true},", 1), "warn"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tree := adoptWithAutomation(t)
@@ -71,6 +75,11 @@ func TestAlternativeRenovateConfigurationWarns(t *testing.T) {
 				t.Fatal(r)
 			}
 		})
+	}
+	tree := fixture(t)
+	write(t, tree.Root, "package.json", `{"name":"fixture"}`)
+	if r := tree.renovateResult("main"); r.Status != "not_applicable" {
+		t.Fatal(r)
 	}
 }
 

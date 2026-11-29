@@ -66,7 +66,7 @@ zizmor の成功だけでは判断できないので、ワークフローを追�
 ワークフローやツールからの漏出までは防げない。実際の secret を公開リポジトリに置かない。
 
 非公開端末で詳細を調べるときは、信頼した作業ツリーに対して
-`betterleaks dir --no-banner --redact --unsafe-auto-load-config --report-format json --report-path /非公開の保存先/report.json .`
+`mise exec aqua:betterleaks/betterleaks@1.10.1 -- betterleaks dir --no-banner --redact --unsafe-auto-load-config --report-format json --report-path /非公開の保存先/report.json .`
 を実行する。保存先は先に権限を制限して作り、`umask 077` を設定する。
 JSON にはファイル名、ルール ID、行の内容が含まれうる。診断も秘密として扱い、調査後に報告ファイルを削除する。
 
@@ -91,11 +91,14 @@ JSON にはファイル名、ルール ID、行の内容が含まれうる。診
 /.betterleaks.toml @security-team
 /.gitleaks.toml @security-team
 /.gitleaksignore @security-team
-/.github/workflows/dev-standards.yml @security-team
 /.github/CODEOWNERS @security-team
 ```
 
-参照先の設定も CODEOWNERS に追加する。base の設定だけを使う方式では、同じ PR で必要になる
+参照先の設定も CODEOWNERS に追加する。生成 CI の変更は既存のレビュー手順で確認し、
+設定変更のない通常の版更新に、新しい code owner 承認ゲートを追加しない。
+mise の環境変数や設定ファイルの指定によっても検査を変えられるため、
+`mise.toml`、`.standards/mise.project.toml`、`.standards/state.json` も差分レビューで照合する。
+base の設定だけを使う方式では、同じ PR で必要になる
 正当な除外が効かず、既存利用先の更新を止めるため、今回はレビューを必須にする方式を採る。
 これは設定変更を技術的に拒否する仕組みではなく、ブランチ保護とレビューの運用が必要となる。
 

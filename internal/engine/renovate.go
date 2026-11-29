@@ -44,9 +44,19 @@ func (t *Tree) renovateResult(component string) Result {
 	if len(contents) != 1 {
 		return r
 	}
+	// 助言のための解析で過大な構造を展開しない。大きい設定は手動レビューへ回す。
+	if len(contents[0]) > 64<<10 {
+		return r
+	}
 	var cfg map[string]any
 	if json5.Unmarshal([]byte(contents[0]), &cfg) != nil || cfg == nil {
 		return r
+	}
+	// manager 固有設定や force などの合成順序は、ローカルのルール一覧だけでは証明できない。
+	for _, value := range cfg {
+		if _, nested := value.(map[string]any); nested {
+			return r
+		}
 	}
 	rules, ok := cfg["packageRules"].([]any)
 	if !ok {
@@ -80,7 +90,8 @@ func (t *Tree) renovateResult(component string) Result {
 				continue
 			}
 			for _, file := range files {
-				if file != target {
+				name, _ := file.(string)
+				if !strings.EqualFold(name, target) {
 					continue
 				}
 				key := "enabled"
@@ -98,7 +109,7 @@ func (t *Tree) renovateResult(component string) Result {
 			return r
 		}
 	}
-	r.Status, r.Evidence = "pass", "local trailing exact-path rules disable generated-file updates and canonical-source automerge; presets not resolved offline"
+	r.Status, r.Evidence = "pass", "local trailing exact-path protection rules present; effective Renovate configuration still requires review"
 	return r
 }
 

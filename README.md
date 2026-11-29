@@ -223,6 +223,9 @@ dev-standards verify
 [CI のキャッシュと処理時間](guidance/core/ci-speed.md)、
 [Renovate の更新のまとめ方](guidance/core/renovate-grouping.md)も、
 設定の照合では判定できないため `review_required` と報告します。
+Renovate の生成物除外については、別に `managed-files` のローカル設定検査を行います。
+確認不能や不足は `warn`、必要なローカルのルールがあれば `pass`、設定がなければ `not_applicable` です。
+終了コードは変えず、実効設定の手動レビューは引き続き必要です。
 
 ## Python/uv の既存リポジトリへの適用
 

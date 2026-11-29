@@ -228,6 +228,28 @@ func TestSecretScanSuppressesMetadataAndDiagnostics(t *testing.T) {
 	}
 }
 
+func TestSecretScanPreservesToolStartupFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("generated steps run on GitHub-hosted Linux")
+	}
+	dir := t.TempDir()
+	tool := filepath.Join(dir, "failing-tool")
+	if err := os.WriteFile(tool, []byte("#!/bin/sh\nprintf 'PRIVATE_STARTUP_DETAIL'\nprintf 'PRIVATE_STARTUP_DETAIL' >&2\nexit 23\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var scan string
+	for _, step := range parseSupplyChain(t, componentWorkflow(defaultManifest(), "")).Jobs["supply-chain"].Steps {
+		if step.Name == "Scan the working tree for secrets" {
+			scan = strings.Replace(step.Run, "mise exec", fmt.Sprintf("%q exec", tool), 1)
+		}
+	}
+	output, err := runWorkflowStep(t, dir, scan, nil)
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 23 || output != "Secret scan failed (finding or scanner error); inspect locally in a private terminal.\n" {
+		t.Fatal("startup failure changed exit status or leaked output")
+	}
+}
+
 func TestRequiredJobFailsUnlessSupplyChainSucceeded(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("generated steps run on GitHub-hosted Linux")
