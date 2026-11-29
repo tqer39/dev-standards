@@ -203,14 +203,14 @@ func TestDependencyIntakeSettings(t *testing.T) {
 		"npm before bare null":  {map[string]string{"package-lock.json": npmLockOK, mise: nodeTools, ".npmrc": npmSet + "before=null\n"}, "warn", "pass", "pass"},
 		"npm settings not text": {map[string]string{"package-lock.json": npmLockOK, mise: nodeTools, ".npmrc": "min-release-age='[7]'\nignore-scripts='[true]'\n"}, "warn", "warn", "pass"},
 		// lockfile を分けたワークスペースでは、上位の設定が子の lockfile に効く。
-		"pnpm parent workspace registry": {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, "web/package.json": pnpm11, "pnpm-workspace.yaml": "registry: https://registry.example.com/\n"}, "warn", "pass", "fail"},
+		"pnpm parent workspace registry": {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "registry: https://registry.example.com/\n"}, "warn", "pass", "fail"},
 		"pnpm parent npmrc registry":     {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, "web/package.json": pnpm11, ".npmrc": "registry=https://registry.example.com/\n"}, "warn", "pass", "fail"},
 		"pnpm parent unreadable":         {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, "web/package.json": pnpm11, "pnpm-workspace.yaml": "unreadable"}, "warn", "warn", "fail"},
-		"pnpm parent cooldown":           {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, "web/package.json": pnpm11, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "pass", "pass", "pass"},
+		"pnpm parent cooldown":           {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "pass", "pass", "pass"},
 		"pnpm nearest workspace wins":    {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, "web/package.json": pnpm11, "web/pnpm-workspace.yaml": "minimumReleaseAge: 10080\n", "pnpm-workspace.yaml": "registry: https://registry.example.com/\n"}, "pass", "pass", "pass"},
 		"npm official registries":        {map[string]string{"package-lock.json": npmLockOK, mise: nodeTools, ".npmrc": npmSet + "registry=https://registry.npmjs.org\n@corp:registry = \"https://registry.npmjs.org/\"\n"}, "pass", "pass", "pass"},
 		"pnpm npmrc registry":            {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, ".npmrc": "registry=https://registry.example.com/\n"}, "warn", "pass", "fail"},
-		"pnpm npmrc unreadable":          {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, ".npmrc": "unreadable"}, "warn", "pass", "fail"},
+		"pnpm npmrc unreadable":          {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, ".npmrc": "unreadable"}, "warn", "warn", "fail"},
 		"pnpm workspace registry":        {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "registry: https://registry.example.com/\n"}, "warn", "pass", "fail"},
 		"pnpm registries by url":         {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "registries:\n  https://npm.example.com/:\n    scopes: [\"@corp\"]\n"}, "warn", "pass", "fail"},
 		"pnpm registries by scope":       {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "registries:\n  default: https://registry.npmjs.org/\n  \"@corp\": https://npm.example.com/\n"}, "warn", "pass", "fail"},
@@ -219,27 +219,82 @@ func TestDependencyIntakeSettings(t *testing.T) {
 		"pnpm named registries":          {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "namedRegistries:\n  work: https://npm.example.com/\n"}, "warn", "pass", "fail"},
 		"pnpm pnpr server":               {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "pnprServer: https://pnpr.example.com/\n"}, "warn", "pass", "fail"},
 
+		"pnpm workspace root missing pin":     {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, "web/package.json": pnpm11, mise: "[tools]\npnpm = \"10.15.1\"\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm workspace root overrides child": {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, "web/package.json": `{"packageManager":"pnpm@10.15.1"}`, "package.json": pnpm11, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "pass", "pass", "pass"},
+
+		"pnpm devEngines overrides legacy": {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@11.20.0","devEngines":{"packageManager":{"name":"pnpm","version":"10.15.1"}}}`, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm pmOnFail warn":               {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, mise: "[tools]\npnpm = \"10.15.1\"\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\npmOnFail: warn\n"}, "warn", "warn", "pass"},
+		"pnpm pmOnFail download":           {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\npmOnFail: download\n"}, "pass", "pass", "pass"},
+
+		"pnpm old startup ignores new declaration": {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, mise: "[tools]\npnpm = \"9.15.0\"\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm unknown startup with declaration":    {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, mise: "[tools]\npnpm = \"9\"\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm quoted disabled management":          {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n", ".npmrc": "manage-package-manager-versions='false'\n"}, "warn", "warn", "pass"},
+
+		"pnpm 9 explicit version management":        {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@11.0.4"}`, mise: "[tools]\npnpm = \"9.15.0\"\n", ".npmrc": "manage-package-manager-versions=true\n", "pnpm-workspace.yaml": "packages: [.]\nminimumReleaseAge: 1440\nminimumReleaseAgeStrict: true\n"}, "pass", "pass", "pass"},
+		"pnpm 9.7 explicit version management":      {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, mise: "[tools]\npnpm = \"9.7.0\"\n", ".npmrc": "manage-package-manager-versions=true\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "pass", "pass", "pass"},
+		"pnpm before 9.7 cannot switch":             {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, mise: "[tools]\npnpm = \"9.6.0\"\n", ".npmrc": "manage-package-manager-versions=true\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm explicit management without manifest": {map[string]string{"pnpm-lock.yaml": pnpmLockOK, mise: "[tools]\npnpm = \"9.15.0\"\n", ".npmrc": "manage-package-manager-versions=true\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm nested explicit management":           {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, mise: "[tools]\npnpm = \"9.15.0\"\n", ".npmrc": "manage-package-manager-versions=true\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "pass", "pass", "pass"},
+		"pnpm management outside workspace ignored": {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, "web/package.json": pnpm11, mise: "[tools]\npnpm = \"9.15.0\"\n", ".npmrc": "manage-package-manager-versions=true\n", "web/pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm opaque management does not switch":    {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, mise: "[tools]\npnpm = \"9.15.0\"\n", ".npmrc": "manage-package-manager-versions=${" + marker + "}\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+
+		"pnpm intermediate management does not establish switching": {map[string]string{"web/app/pnpm-lock.yaml": "lockfileVersion: 9.0\npackages: {}\n", "package.json": pnpm11, mise: "[tools]\npnpm = \"9.15.0\"\n", "web/.npmrc": "manage-package-manager-versions=true\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+
+		"pnpm explicit management with opaque key":   {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, mise: "[tools]\npnpm = \"9.15.0\"\n", ".npmrc": "manage-package-manager-versions=true\n${" + marker + "}=false\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "fail"},
+		"pnpm explicit management with old target":   {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@10.15.1"}`, mise: "[tools]\npnpm = \"9.15.0\"\n", ".npmrc": "manage-package-manager-versions=true\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm explicit management with loose target": {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@11"}`, mise: "[tools]\npnpm = \"9.15.0\"\n", ".npmrc": "manage-package-manager-versions=true\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm bare explicit management":              {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, mise: "[tools]\npnpm = \"9.15.0\"\n", ".npmrc": "manage-package-manager-versions\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "pass", "pass", "pass"},
+		"pnpm disabled root defeats child enable":    {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, mise: "[tools]\npnpm = \"9.15.0\"\n", ".npmrc": "manage-package-manager-versions=false\n", "web/.npmrc": "manage-package-manager-versions=true\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+
 		// pnpm の既定の 1440 分は strict でなく、公開直後の版に fallback できる。
 		"pnpm 11 defaults":         {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11}, "warn", "pass", "pass"},
 		"pnpm 12 from mise":        {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, mise: "[tools]\npnpm = \"12.18.0\"\n"}, "warn", "pass", "pass"},
 		"pnpm default made strict": {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "minimumReleaseAgeStrict: true\n"}, "pass", "pass", "pass"},
+		"pnpm 11.0.0 strict only":  {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@11.0.0"}`, "pnpm-workspace.yaml": "minimumReleaseAgeStrict: true\n"}, "pass", "pass", "pass"},
+		"pnpm 11.0.4 strict only":  {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@11.0.4"}`, "pnpm-workspace.yaml": "minimumReleaseAgeStrict: true\n"}, "pass", "pass", "pass"},
 		"pnpm explicit":            {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "pass", "pass", "pass"},
 		// pnpm 11.0.3 までは、minimumReleaseAge を明示しても strict にならない。
-		"pnpm 11.0.3 explicit":        {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@11.0.3"}`, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "pass", "pass"},
-		"pnpm 11.0.3 explicit strict": {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@11.0.3"}`, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\nminimumReleaseAgeStrict: true\n"}, "pass", "pass", "pass"},
-		"pnpm 11.0.4 explicit":        {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@11.0.4"}`, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "pass", "pass", "pass"},
-		"pnpm explicit not strict":    {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\nminimumReleaseAgeStrict: false\n"}, "warn", "pass", "pass"},
-		"pnpm age as text":            {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "minimumReleaseAge: \"" + marker + "\"\n"}, "warn", "pass", "pass"},
-		"pnpm 10":                     {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@10.33.0"}`}, "warn", "warn", "pass"},
-		"pnpm 10 strict only":         {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@10.33.0"}`, "pnpm-workspace.yaml": "minimumReleaseAgeStrict: true\n"}, "warn", "warn", "pass"},
-		"pnpm 10 explicit":            {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@10.33.0"}`, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "pass", "warn", "pass"},
-		"pnpm unpinned":               {map[string]string{"pnpm-lock.yaml": pnpmLockOK}, "warn", "warn", "pass"},
-		"pnpm opted out":              {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "minimumReleaseAge: 0\ndangerouslyAllowAllBuilds: true\n"}, "warn", "warn", "pass"},
-		"pnpm allow list":             {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "minimumReleaseAge: 1440\nallowBuilds:\n  esbuild: true\n  core-js: false\n"}, "pass", "pass", "pass"},
-		"pnpm broken config":          {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "packages: ["}, "warn", "warn", "fail"},
-		"pnpm tarball source":         {map[string]string{"pnpm-lock.yaml": "packages:\n  a@1.0.0:\n    resolution: {tarball: https://example.com/a.tgz}\n", "package.json": pnpm11}, "warn", "pass", "fail"},
-		"pnpm directory inside":       {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, "web/package.json": pnpm11}, "warn", "pass", "pass"},
-		"pnpm directory missing":      {map[string]string{"other/pnpm-lock.yaml": pnpmLockOK, "other/package.json": pnpm11}, "warn", "pass", "fail"},
+		"pnpm 11.0.3 explicit":               {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@11.0.3"}`, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "pass", "pass"},
+		"pnpm 11.0.3 explicit strict":        {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@11.0.3"}`, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\nminimumReleaseAgeStrict: true\n"}, "pass", "pass", "pass"},
+		"pnpm 11.0.4 explicit":               {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@11.0.4"}`, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "pass", "pass", "pass"},
+		"pnpm explicit not strict":           {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\nminimumReleaseAgeStrict: false\n"}, "warn", "pass", "pass"},
+		"pnpm age as text":                   {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "minimumReleaseAge: \"" + marker + "\"\n"}, "warn", "pass", "pass"},
+		"pnpm 10":                            {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@10.33.0"}`}, "warn", "warn", "pass"},
+		"pnpm 10 strict only":                {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@10.33.0"}`, "pnpm-workspace.yaml": "minimumReleaseAgeStrict: true\n"}, "warn", "warn", "pass"},
+		"pnpm 10 explicit":                   {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@10.33.0"}`, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "pass", "warn", "pass"},
+		"pnpm 10.15 explicit":                {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@10.15.1"}`, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\nminimumReleaseAgeStrict: true\n"}, "warn", "warn", "pass"},
+		"pnpm 10.16 explicit":                {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@10.16.0+sha512.abc"}`, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "pass", "warn", "pass"},
+		"pnpm unknown explicit":              {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm loose explicit":                {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@11"}`, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm prerelease explicit":           {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@10.16.0-rc.1"}`, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm mise old explicit":             {map[string]string{"pnpm-lock.yaml": pnpmLockOK, mise: "[tools]\npnpm = \"10.15.1\"\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm mise supported explicit":       {map[string]string{"pnpm-lock.yaml": pnpmLockOK, mise: "[tools]\npnpm = \"10.16.0\"\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "pass", "warn", "pass"},
+		"pnpm mise loose explicit":           {map[string]string{"pnpm-lock.yaml": pnpmLockOK, mise: "[tools]\npnpm = \"11\"\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm packageManager old wins":       {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@10.15.1"}`, mise: "[tools]\npnpm = \"11.0.4\"\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm packageManager supported wins": {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@11.0.4"}`, mise: "[tools]\npnpm = \"10.15.1\"\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "pass", "pass", "pass"},
+		"pnpm packageManager loose wins":     {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@11"}`, mise: "[tools]\npnpm = \"11.0.4\"\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+
+		"pnpm managed disabled old mise":       {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, mise: "[tools]\npnpm = \"10.15.1\"\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\nmanagePackageManagerVersions: false\n"}, "warn", "warn", "pass"},
+		"pnpm managed disabled no mise":        {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\nmanagePackageManagerVersions: false\n"}, "warn", "warn", "pass"},
+		"pnpm managed disabled supported mise": {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@10.15.1"}`, mise: "[tools]\npnpm = \"11.0.4\"\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\nmanagePackageManagerVersions: false\n"}, "warn", "warn", "pass"},
+		"pnpm npmrc managed disabled":          {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, "web/package.json": pnpm11, mise: "[tools]\npnpm = \"10.15.1\"\n", "web/pnpm-workspace.yaml": "minimumReleaseAge: 10080\n", "web/.npmrc": "manage-package-manager-versions=false\n"}, "warn", "warn", "pass"},
+		"pnpm parent packageManager old":       {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@10.15.1"}`, mise: "[tools]\npnpm = \"11.0.4\"\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm parent packageManager supported": {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "pass", "pass", "pass"},
+		"pnpm parent and child older wins":     {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, "web/package.json": pnpm11, "package.json": `{"packageManager":"pnpm@10.15.1"}`, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm outside workspace ignored":       {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, mise: "[tools]\npnpm = \"10.15.1\"\n", "web/pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm no workspace parent ignored":     {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11}, "warn", "warn", "pass"},
+		"pnpm packageManager wrong case":       {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packagemanager":"pnpm@11.20.0"}`, mise: "[tools]\npnpm = \"10.15.1\"\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm packageManager mixed keys":       {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":"pnpm@10.15.1","PACKAGEMANAGER":"pnpm@11.20.0"}`, "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm packageManager malformed":        {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": `{"packageManager":`, mise: "[tools]\npnpm = \"11.0.4\"\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+		"pnpm packageManager unreadable":       {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": "unreadable", mise: "[tools]\npnpm = \"11.0.4\"\n", "pnpm-workspace.yaml": "minimumReleaseAge: 10080\n"}, "warn", "warn", "pass"},
+
+		"pnpm unpinned":          {map[string]string{"pnpm-lock.yaml": pnpmLockOK}, "warn", "warn", "pass"},
+		"pnpm opted out":         {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "minimumReleaseAge: 0\ndangerouslyAllowAllBuilds: true\n"}, "warn", "warn", "pass"},
+		"pnpm allow list":        {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "minimumReleaseAge: 1440\nallowBuilds:\n  esbuild: true\n  core-js: false\n"}, "pass", "pass", "pass"},
+		"pnpm broken config":     {map[string]string{"pnpm-lock.yaml": pnpmLockOK, "package.json": pnpm11, "pnpm-workspace.yaml": "packages: ["}, "warn", "warn", "fail"},
+		"pnpm tarball source":    {map[string]string{"pnpm-lock.yaml": "packages:\n  a@1.0.0:\n    resolution: {tarball: https://example.com/a.tgz}\n", "package.json": pnpm11}, "warn", "pass", "fail"},
+		"pnpm directory inside":  {map[string]string{"web/pnpm-lock.yaml": pnpmLockOK, "web/package.json": pnpm11}, "warn", "pass", "pass"},
+		"pnpm directory missing": {map[string]string{"other/pnpm-lock.yaml": pnpmLockOK, "other/package.json": pnpm11}, "warn", "pass", "fail"},
 
 		"uv unset":    {map[string]string{"uv.lock": uvLockOK, "pyproject.toml": "[project]\nname = \"sample\"\n"}, "warn", "not_applicable", "pass"},
 		"uv disabled": {map[string]string{"uv.lock": uvLockOK, "pyproject.toml": "[tool.uv]\nexclude-newer = false\n"}, "warn", "not_applicable", "pass"},
@@ -361,7 +416,7 @@ func TestCheckJudgesDependencyIntakeAndLockfileSources(t *testing.T) {
 	if found["cooldown"].Status != "warn" || found["install-scripts"].Status != "warn" || found["source"].Status != "pass" {
 		t.Fatalf("unexpected statuses: %+v", found)
 	}
-	for _, want := range []string{".npmrc: min-release-age", "web/pnpm-workspace.yaml: minimumReleaseAge", "api/uv.toml: exclude-newer is not set"} {
+	for _, want := range []string{".npmrc: min-release-age", "web/pnpm-workspace.yaml: the effective pnpm version is unknown or not pinned exactly", "api/uv.toml: exclude-newer is not set"} {
 		if !strings.Contains(found["cooldown"].Evidence, want) {
 			t.Errorf("cooldown evidence lacks %q: %s", want, found["cooldown"].Evidence)
 		}
@@ -384,6 +439,19 @@ func TestCheckJudgesDependencyIntakeAndLockfileSources(t *testing.T) {
 			t.Errorf("%s: %+v", name, result)
 		}
 	}
+	// 期間を設定しても、未対応の版や版不明では適合にせず、必須チェックの終了コードは維持する。
+	for _, tc := range []struct{ pkg, evidence string }{
+		{`{"packageManager":"pnpm@10.15.1"}`, "pnpm older than 10.16.0 ignores minimumReleaseAge"},
+		{`{"packageManager":"pnpm@0.5.0"}`, "pnpm older than 10.16.0 ignores minimumReleaseAge"},
+		{`{"name":"web"}`, "the effective pnpm version is unknown or not pinned exactly"},
+	} {
+		write(t, tree.Root, "web/package.json", tc.pkg)
+		found, err = check()
+		if err != nil || found["cooldown"].Status != "warn" || found["source"].Status != "pass" || !strings.Contains(found["cooldown"].Evidence, tc.evidence) {
+			t.Fatalf("unsupported or unknown pnpm did not warn without failing: %+v %v", found, err)
+		}
+	}
+	write(t, tree.Root, "web/package.json", `{"name":"web","packageManager":"pnpm@11.20.0"}`)
 	rejected := func(what, evidence string) {
 		t.Helper()
 		found, err := check()

@@ -59,7 +59,7 @@ func (t *Tree) dependencyResults(p *Plan, component string) []Result {
 		case "package-lock.json":
 			settings = []string{".npmrc"}
 		case "pnpm-lock.yaml":
-			settings = []string{".npmrc", "pnpm-workspace.yaml"}
+			settings = []string{".npmrc", "pnpm-workspace.yaml", "package.json"}
 		case "uv.lock":
 			settings = []string{"uv.toml"}
 		}
@@ -155,7 +155,7 @@ func dependencyResults(ctx dependencyContext, component string) []Result {
 			if ctx.unreadable[workspace] {
 				ok = false
 			}
-			c, s := pnpmSettings(workspace, cfg, ok, pnpmVersion(ctx.inputs, dir))
+			c, s := pnpmSettings(workspace, cfg, ok, pnpmVersion(ctx, dir, path.Dir(workspace), cfg))
 			cooldown, scripts = append(cooldown, c), append(scripts, s)
 			problems = append(problems, pnpmRegistryProblems(workspace, cfg, ok)...)
 			found, err := pnpmLockViolations(content, local)
@@ -460,11 +460,11 @@ func miseTools(inputs map[string]Snapshot) map[string]any {
 }
 
 func packageManager(inputs map[string]Snapshot, dir, name string) (string, bool) {
-	var pkg struct {
-		PackageManager string `json:"packageManager"`
-	}
+	var pkg map[string]json.RawMessage
 	_ = json.Unmarshal([]byte(inputs[path.Join(dir, "package.json")].Content), &pkg)
-	version, ok := strings.CutPrefix(pkg.PackageManager, name+"@")
+	var manager string
+	_ = json.Unmarshal(pkg["packageManager"], &manager)
+	version, ok := strings.CutPrefix(manager, name+"@")
 	version, _, _ = strings.Cut(version, "+")
 	return version, ok
 }
@@ -524,14 +524,68 @@ func npmScripts(npmrc string, settings map[string]string) finding {
 	return finding{"pass", npmrc, "ignore-scripts=true"}
 }
 
-// pnpmVersion prefers packageManager, which pnpm itself enforces, over mise.
-func pnpmVersion(inputs map[string]Snapshot, dir string) [3]int {
-	version, ok := packageManager(inputs, dir, "pnpm")
-	if !ok {
-		version, _ = miseTools(inputs)["pnpm"].(string)
+// 設定の優先順位や pnpm の版ごとの切り替え動作を誤って pass にしない。
+// 自動切り替えの無効化や読めない設定は版不明とする。
+func pnpmVersion(ctx dependencyContext, dir, workspaceDir string, cfg map[string]any) [3]int {
+	if cfg["managePackageManagerVersions"] == false {
+		return [3]int{}
 	}
-	v, _ := versionParts3(version)
-	return v
+	if mode, set := cfg["pmOnFail"]; set && mode != "download" && mode != "error" {
+		return [3]int{}
+	}
+	var startup [3]int
+	pin, startupPinned := miseTools(ctx.inputs)["pnpm"]
+	if startupPinned {
+		version, _ := pin.(string)
+		v, exact := versionParts3(version)
+		if !exact {
+			return [3]int{}
+		}
+		startup = v
+	}
+	explicitManagement := false
+	for _, parent := range ancestors(dir) {
+		if ctx.unreadable[path.Join(parent, ".npmrc")] {
+			return [3]int{}
+		}
+		settings, opaque := npmrcSettings(ctx.inputs[path.Join(parent, ".npmrc")].Content)
+		if opaque {
+			return [3]int{}
+		}
+		if value, set := settings["manage-package-manager-versions"]; set && value != "true" {
+			return [3]int{}
+		} else if set && parent == workspaceDir {
+			explicitManagement = true
+		}
+		if parent == workspaceDir {
+			break
+		}
+	}
+	if startupPinned && startup[0] < 10 && (!explicitManagement || !atLeast(startup, [3]int{9, 7, 0})) {
+		// pnpm 9.7 からの明示的な切り替えを確認してから、既定で残る古い起動版を採る。
+		return startup
+	}
+	manifestPath := path.Join(workspaceDir, "package.json")
+	if manifest := ctx.inputs[manifestPath]; ctx.unreadable[manifestPath] || (manifest.Exists && !json.Valid([]byte(manifest.Content))) {
+		return [3]int{}
+	}
+	var manifest map[string]json.RawMessage
+	_ = json.Unmarshal([]byte(ctx.inputs[manifestPath].Content), &manifest)
+	if raw, set := manifest["devEngines"]; set {
+		var engines map[string]json.RawMessage
+		if json.Unmarshal(raw, &engines) != nil {
+			return [3]int{}
+		}
+		if _, set := engines["packageManager"]; set {
+			// pnpm 11 は legacy の packageManager よりこちらを優先する。
+			return [3]int{}
+		}
+	}
+	if version, ok := packageManager(ctx.inputs, workspaceDir, "pnpm"); ok {
+		v, _ := versionParts3(version)
+		return v
+	}
+	return startup
 }
 
 func number(v any) (float64, bool) {
@@ -551,7 +605,7 @@ func pnpmSettings(workspace string, cfg map[string]any, parsed bool, pnpm [3]int
 	}
 	major := pnpm[0]
 	safeDefaults := major >= pnpmSafeDefaultsMajor
-	version := "the pnpm version is not pinned in packageManager or mise"
+	version := "the effective pnpm version is unknown or not pinned in packageManager or mise"
 	if major > 0 {
 		version = fmt.Sprintf("pnpm %d", major)
 	}
@@ -561,6 +615,10 @@ func pnpmSettings(workspace string, cfg map[string]any, parsed bool, pnpm [3]int
 	switch {
 	case explicit && !(numeric && minutes > 0):
 		cooldown = finding{"warn", workspace, "minimumReleaseAge is not a positive number of minutes"}
+	case pnpm == [3]int{}:
+		cooldown = finding{"warn", workspace, "the effective pnpm version is unknown or not pinned exactly in packageManager or mise; minimumReleaseAge needs pnpm 10.16.0 or later"}
+	case !atLeast(pnpm, [3]int{10, 16, 0}):
+		cooldown = finding{"warn", workspace, "pnpm older than 10.16.0 ignores minimumReleaseAge"}
 	case !explicit && !safeDefaults:
 		cooldown = finding{"warn", workspace, "minimumReleaseAge is not set and " + version + " has no default cooldown"}
 	case strictSet && !strict:
