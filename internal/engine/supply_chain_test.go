@@ -125,9 +125,8 @@ func TestSupplyChainJobGatesRequiredJobInEveryProfile(t *testing.T) {
 	}
 }
 
-// betterleaks 1.10.1 redacts only the reported secret in its verbose output, so
-// a second secret on the same line reached the public CI log. The step must
-// still fail without printing values, file names, rule IDs, or diagnostics.
+// betterleaks 1.10.1 の verbose は同じ行の別の値を公開ログに残してしまう。
+// 値・ファイル名・ルール ID・診断を出力せず、検出時の失敗は維持する。
 func TestSecretScanStepNeverPrintsSecretValues(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("generated steps run on GitHub-hosted Linux")
