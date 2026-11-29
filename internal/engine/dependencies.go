@@ -533,28 +533,37 @@ func pnpmVersion(ctx dependencyContext, dir, workspaceDir string, cfg map[string
 	if mode, set := cfg["pmOnFail"]; set && mode != "download" && mode != "error" {
 		return [3]int{}
 	}
-	if pin, set := miseTools(ctx.inputs)["pnpm"]; set {
+	var startup [3]int
+	pin, startupPinned := miseTools(ctx.inputs)["pnpm"]
+	if startupPinned {
 		version, _ := pin.(string)
 		v, exact := versionParts3(version)
 		if !exact {
 			return [3]int{}
 		}
-		if v[0] < 10 {
-			// pnpm 9 の自動切り替えは既定で無効なので、新しい宣言だけでは根拠にならない。
-			return v
-		}
+		startup = v
 	}
+	explicitManagement := false
 	for _, parent := range ancestors(dir) {
 		if ctx.unreadable[path.Join(parent, ".npmrc")] {
 			return [3]int{}
 		}
-		settings, _ := npmrcSettings(ctx.inputs[path.Join(parent, ".npmrc")].Content)
+		settings, opaque := npmrcSettings(ctx.inputs[path.Join(parent, ".npmrc")].Content)
+		if opaque {
+			return [3]int{}
+		}
 		if value, set := settings["manage-package-manager-versions"]; set && value != "true" {
 			return [3]int{}
+		} else if set && parent == workspaceDir {
+			explicitManagement = true
 		}
 		if parent == workspaceDir {
 			break
 		}
+	}
+	if startupPinned && startup[0] < 10 && (!explicitManagement || !atLeast(startup, [3]int{9, 7, 0})) {
+		// pnpm 9.7 からの明示的な切り替えを確認してから、既定で残る古い起動版を採る。
+		return startup
 	}
 	manifestPath := path.Join(workspaceDir, "package.json")
 	if manifest := ctx.inputs[manifestPath]; ctx.unreadable[manifestPath] || (manifest.Exists && !json.Valid([]byte(manifest.Content))) {
@@ -576,9 +585,7 @@ func pnpmVersion(ctx dependencyContext, dir, workspaceDir string, cfg map[string
 		v, _ := versionParts3(version)
 		return v
 	}
-	version, _ := miseTools(ctx.inputs)["pnpm"].(string)
-	v, _ := versionParts3(version)
-	return v
+	return startup
 }
 
 func number(v any) (float64, bool) {

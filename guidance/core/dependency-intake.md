@@ -37,6 +37,8 @@ pnpm:
   完全な `x.y.z` の版で判定し、`packageManager` の整合性ハッシュ（`+sha512...`）は除いて読む。
   pnpm の既定の自動切り替えを前提に、mise より `packageManager` を優先する。
   ただし mise が 10 未満を固定している場合は、自動切り替えが既定で無効のため、その版を根拠にする。
+  pnpm 9.7.0 以上では、ワークスペースのルートの `.npmrc` に `manage-package-manager-versions=true` が明示されていれば、
+  ワークスペースの `packageManager` に切り替わる版で判断する。9.7.0 未満はこの設定をサポートしない。
   mise の pnpm の指定が完全な版でない場合も、起動する版を確定できないので `warn` にする。
   `pnpm-workspace.yaml` の `managePackageManagerVersions: false`、またはワークスペース内の同じディレクトリか上位の `.npmrc` の
   `manage-package-manager-versions` が `true` と確定できない値の場合は、設定の優先順位や版ごとの違いを推測せず、版不明として `warn` にする。
