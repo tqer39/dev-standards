@@ -320,7 +320,7 @@ mise exec aqua:betterleaks/betterleaks@1.10.1 -- betterleaks dir --no-banner --r
 
 | ルール | check | 判定 | 不足のときの報告 |
 | --- | --- | --- | --- |
-| `CORE-DEPENDENCY-INTAKE` | `cooldown` | 公開直後の版を解決しない待機期間（npm 11.10 以上の `min-release-age`、pnpm の strict な `minimumReleaseAge`、uv の `exclude-newer`） | `warn`。終了コードは変えません |
+| `CORE-DEPENDENCY-INTAKE` | `cooldown` | 公開直後の版を解決しない待機期間（npm 11.10 以上の `min-release-age`、pnpm 10.16.0 以上の strict な `minimumReleaseAge`、uv の `exclude-newer`）。npm・pnpm の版不明も不足として扱います | `warn`。終了コードは変えません |
 | `CORE-DEPENDENCY-INTAKE` | `install-scripts` | 依存の install スクリプトの抑止（npm の `ignore-scripts=true`、pnpm 11 以上の既定と `allowBuilds`） | `warn`。終了コードは変えません |
 | `CORE-LOCKFILE-SOURCE` | `source` | lockfile の取得元が公式レジストリで完全性ハッシュがあり、リポジトリのレジストリ設定が取得先を変えていないこと | `fail`。終了コード 1 で終了します |
 
