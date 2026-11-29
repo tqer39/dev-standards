@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "CORE-DEPENDABOT-ALERTS",
+  "revision": 1,
+  "status": "active",
+  "title": "Dependabot アラートを期限内に消化する",
+  "rationale": "修正版がある脆弱性を open のまま残さない。件数が増えると、新しく届いた重大なアラートが埋もれる。",
+  "appliesTo": {"profiles": ["base"]},
+  "phases": ["adopt", "pr", "scheduled"],
+  "enforcement": {"level": "warning", "waivable": false},
+  "checks": [
+    {"id": "review", "type": "review", "handler": "dependabot-alerts", "parameters": {}}
+  ],
+  "remediation": {
+    "mode": "assisted",
+    "handler": "dependabot-alerts",
+    "instructions": "Dependabot アラートを有効にし、open のアラートを gh api で一覧にする。critical と high は起点の日（検知の日。修正版の公開や open への戻しが後ならその日）から 7 日以内、medium と low は 30 日以内に、修正版への更新、使っていない依存の削除、理由を書いた dismiss の順で消化する。待機期間の例外を入れてよい条件はこのルールで決め、設定名と手順だけ CORE-DEPENDENCY-INTAKE に従う。"
+  },
+  "guidance": "guidance/core/dependabot-alerts.md",
+  "references": [
+    "https://docs.github.com/en/rest/dependabot/alerts",
+    "https://docs.github.com/en/code-security/concepts/supply-chain-security/about-dependabot-alerts",
+    "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions",
+    "https://docs.renovatebot.com/configuration-options/#vulnerabilityalerts",
+    "https://docs.renovatebot.com/configuration-options/#osvvulnerabilityalerts"
+  ]
+}
