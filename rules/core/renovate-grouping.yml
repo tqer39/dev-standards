@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "CORE-RENOVATE-GROUPING",
-  "revision": 1,
+  "revision": 2,
   "status": "active",
   "title": "Renovate の更新を同じカテゴリでまとめる",
   "rationale": "Renovate の PR ごとに CI が実行されるので、PR の数を減らして CI の実行回数を抑える。",
@@ -23,6 +23,12 @@
       "id": "review",
       "type": "review",
       "handler": "renovate-grouping",
+      "parameters": {}
+    },
+    {
+      "id": "managed-files",
+      "type": "builtin",
+      "handler": "renovate-managed-files",
       "parameters": {}
     }
   ],

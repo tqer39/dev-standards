@@ -1,5 +1,7 @@
 # Renovate の更新を同じカテゴリでまとめる
 
+<!-- cspell:words renovaterc -->
+
 Renovate の PR ごとに CI が実行されるので、同じカテゴリの依存はなるべく１つの PR にまとめる。
 GitHub Actions、テストツール、lint と format のツール、同じ製品のパッケージと型定義などを単位にする。
 
@@ -21,3 +23,42 @@ GitHub Actions、テストツール、lint と format のツール、同じ製�
 
 複数のリポジトリに共通するまとめ方は共有の Renovate 設定に置き、固有の依存だけを各リポジトリの設定に書く。
 `check` はこの内容を判定せず、`review_required` と報告する。
+
+## Dev Standards の生成物を更新対象から外す
+
+`mise.toml` と共通 CI は生成物なので、Renovate から直接更新すると `.standards/state.json` と食い違う。
+利用先の `renovate.json` または `renovate.json5` の `packageRules` の末尾に、次のルールを追加する。
+既存のルールは保持し、後続のルールで除外を上書きしない。
+
+```json
+{
+  "packageRules": [
+    {
+      "matchFileNames": [
+        "mise.toml",
+        ".github/workflows/dev-standards.yml",
+        ".github/workflows/dev-standards-version-lag.yml"
+      ],
+      "enabled": false
+    },
+    {
+      "matchFileNames": [".standards/mise.project.toml"],
+      "automerge": false
+    }
+  ]
+}
+```
+
+正本の `.standards/mise.project.toml` を更新したら、同じ PR で `dev-standards plan` と `apply` を実行し、
+生成物と状態を揃えてからレビューする。採用版の更新には `plan --upgrade` を使う。
+dev-standards は Renovate 設定を所有せず、書き換えない。
+
+`check` の `managed-files` は設定をオフラインで読み、末尾の無条件・完全一致のルールだけを確認する。
+設定値や解析エラーの内容は出力しない。構文不正、読み取り不能、複数の設定ファイル、
+glob・正規表現・条件付きルールなどで確認できない場合と、必要なルールがない場合は `warn` とする。
+プリセットの取得・解決や Renovate 全体の設定検証は行わない。プリセットだけで保護する場合も `warn` が残る。
+ルートの両設定ファイルがない場合、`.github/renovate.json(5)`、`.renovaterc`、
+`.renovaterc.json(5)`、`package.json` の Renovate 設定は手動確認の `warn` とする。
+それらもなければ `not_applicable` とする。ホスト側の設定の有無は判定しない。
+自動化をまだ導入していなくても、将来生成する共通 CI を含む同じ 3 パスを保護する。
+この検査によって必須チェックの終了コードは変わらない。

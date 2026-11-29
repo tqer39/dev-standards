@@ -47,11 +47,18 @@ run = "zizmor --offline --min-severity medium .github"
 
 [tasks."security:secrets"]
 # 過去の誤検知を拾わないよう、全履歴ではなく作業ツリーを検査する。
-# --verbose は、検出した行にある別の secret を伏せずに表示するので使わない。
-# 報告のテンプレートで、検出したファイル、行、ルール ID だけを表示する。
-# raw で囲むのは、mise が {{ }} を自分のテンプレートとして解釈しないようにするため。
+# 診断と場所情報にも値が入りうるため、公開ログには固定文だけを出す。
 shell = "bash -c"
-run = """betterleaks dir --no-banner --redact --report-format template --report-template <(printf '%s' '{% raw %}{{range .}}{{toJSON .File}}:{{.StartLine}} {{.RuleID}}{{"\\n"}}{{end}}{% endraw %}') --report-path - ."""
+run = """
+scan_status=0
+betterleaks dir --no-banner --redact . >/dev/null 2>&1 || scan_status=$?
+if [ "$scan_status" -eq 0 ]; then
+  echo "Secret scan passed."
+else
+  echo "Secret scan failed (finding or scanner error); inspect locally in a private terminal."
+fi
+exit "$scan_status"
+"""
 
 [tasks."session:verify"]
 run = "go run ./cmd/dev-standards session-verify"

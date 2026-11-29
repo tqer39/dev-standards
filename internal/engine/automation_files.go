@@ -435,9 +435,8 @@ jobs:
 // tool cache with a partial install.
 // zizmor audits only the workflows generated here: existing project workflows
 // may still have findings, and auditing them would break CI on upgrade.
-// betterleaks reads the project's own .betterleaks.toml only with the auto-load flag.
-// Verbose output redacts only the reported secret and prints the rest of its line,
-// so the report template prints the file, line, and rule ID instead.
+// PR 自身が設定を変えられるため、除外変更には guidance の必須レビューを適用する。
+// ファイル名・ルール ID・診断も秘密情報を含みうるので、全出力を捨て固定文だけ表示する。
 const supplyChainJob = `  supply-chain:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -454,5 +453,13 @@ const supplyChainJob = `  supply-chain:
         run: mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows/dev-standards.yml ` + versionLagWorkflowPath + `
       - name: Scan the working tree for secrets
         if: ${{ !cancelled() }}
-        run: mise exec aqua:betterleaks/betterleaks@1.10.1 -- betterleaks dir --no-banner --redact --unsafe-auto-load-config --report-format template --report-template <(printf '%s' '{{range .}}{{toJSON .File}}:{{.StartLine}} {{.RuleID}}{{"\n"}}{{end}}') --report-path - .
+        run: |
+          scan_status=0
+          mise exec aqua:betterleaks/betterleaks@1.10.1 -- betterleaks dir --no-banner --redact --unsafe-auto-load-config . >/dev/null 2>&1 || scan_status=$?
+          if [ "$scan_status" -eq 0 ]; then
+            echo "Secret scan passed."
+          else
+            echo "Secret scan failed (finding or scanner error); inspect locally in a private terminal."
+          fi
+          exit "$scan_status"
 `

@@ -225,7 +225,7 @@ func Catalog() ([]Rule, error) {
 		for _, c := range rule.Checks {
 			wantType := "builtin"
 			switch c.Handler {
-			case "editorconfig", "gitignore", "mise", "bootstrap", "lint", "format", "language", "dependency-intake", "lockfile-source":
+			case "editorconfig", "gitignore", "mise", "bootstrap", "lint", "format", "language", "dependency-intake", "lockfile-source", "renovate-managed-files":
 			// 生成物の一致では判定できないルール。builtin にすると check が pass と報告してしまう。
 			case "actions-security", "ci-speed", "renovate-grouping", "project-tracking", "ai-disclosure", "japanese-writing", "worktree", "typescript-tsrs", "dependabot-alerts":
 				wantType = "review"

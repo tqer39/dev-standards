@@ -61,6 +61,7 @@ func (t *Tree) Check() (Report, error) {
 	r.Results = append(r.Results, Result{"PROCESS-LANGUAGE", "judgment", component, "review_required", "decision structure checked; suitability needs review"})
 	dependencies := t.dependencyResults(p, component)
 	r.Results = append(r.Results, dependencies...)
+	r.Results = append(r.Results, t.renovateResult(component))
 	if status == "fail" {
 		return r, fail(1, "configuration drift detected")
 	}
