@@ -27,8 +27,15 @@ GitHub Actions、テストツール、lint と format のツール、同じ製�
 ## Dev Standards の生成物を更新対象から外す
 
 `mise.toml` と共通 CI は生成物なので、Renovate から直接更新すると `.standards/state.json` と食い違う。
-利用先の `renovate.json` または `renovate.json5` の `packageRules` の末尾に、次のルールを追加する。
+最初に、利用先で実際に使っている Renovate 設定の場所を確認する。
+既存の `renovate.json` または `renovate.json5` の `packageRules` の末尾に、次のルールを追加する。
 既存のルールは保持し、後続のルールで除外を上書きしない。
+
+`.github/renovate.json(5)` や `.renovaterc` などを使っている場合は、その既存ファイルに追記する。
+この場合、ルートの設定だけを解析する `managed-files` は引き続き `warn` となるため、設定を手動で確認する。
+ルートへ移す場合は、既存の設定全体を保持してからルールを追加し、旧ファイルとの扱いを同じ PR で整理する。
+Renovate は最初に見つけた設定を使うため、保護ルールだけのルートファイルを新しく作って、
+別の場所にある既存設定を隠さない。移行後は、従来の設定も適用されていることをログで確認する。
 
 ```json
 {
