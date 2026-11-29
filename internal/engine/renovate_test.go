@@ -78,14 +78,14 @@ func TestAlternativeRenovateConfigurationWarns(t *testing.T) {
 	}
 	tree := fixture(t)
 	write(t, tree.Root, "package.json", `{"name":"fixture"}`)
-	if r := tree.renovateResult("main"); r.Status != "not_applicable" {
+	if r := tree.renovateResult("main"); r.Status != "warn" {
 		t.Fatal(r)
 	}
 }
 
 func TestRenovateMissingAmbiguousAndUnsafeFiles(t *testing.T) {
 	tree := adoptWithAutomation(t)
-	if r := tree.renovateResult("main"); r.Status != "not_applicable" {
+	if r := tree.renovateResult("main"); r.Status != "warn" {
 		t.Fatal(r)
 	}
 	write(t, tree.Root, "renovate.json", `{"packageRules":[{"matchFileNames":["mise.toml",".github/workflows/dev-standards.yml",".github/workflows/dev-standards-version-lag.yml"],"enabled":false},{"matchFileNames":[".standards/mise.project.toml"],"automerge":false}]}`)

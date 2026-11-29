@@ -9,7 +9,7 @@ import (
 
 // Renovate 設定は認証情報を含みうるので、計画の入力に追加せず、診断にも内容を載せない。
 func (t *Tree) renovateResult(component string) Result {
-	r := Result{"CORE-RENOVATE-GROUPING", "managed-files", component, "not_applicable", "no root renovate.json or renovate.json5"}
+	r := Result{"CORE-RENOVATE-GROUPING", "managed-files", component, "warn", "no local Renovate configuration; confirm generated-file protection manually"}
 	var contents []string
 	for _, name := range []string{"renovate.json", "renovate.json5"} {
 		s, err := t.Read(name)
