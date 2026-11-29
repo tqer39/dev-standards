@@ -38,6 +38,16 @@ func TestRenovateProtectionIsOfflineAndAdvisory(t *testing.T) {
 		{"force", strings.Replace(protectedRenovate, "packageRules:", "force:{enabled:true}, packageRules:", 1), "warn"},
 		{"manager-override", strings.Replace(protectedRenovate, "packageRules:", "mise:{enabled:true}, packageRules:", 1), "warn"},
 		{"case-override", strings.Replace(protectedRenovate, "automerge: false},", "automerge: false}, {matchFileNames:['MISE.toml'], enabled:true},", 1), "warn"},
+		{"later-lockfile", strings.Replace(protectedRenovate, "automerge: false},", "automerge: false}, {matchFileNames:['mise.lock'], enabled:true},", 1), "warn"},
+		{"later-source-lockfile", strings.Replace(protectedRenovate, "automerge: false},", "automerge: false}, {matchFileNames:['.standards/mise.project.lock'], automerge:true},", 1), "warn"},
+		{"later-workflow-double-slash", strings.Replace(protectedRenovate, "automerge: false},", "automerge: false}, {matchFileNames:['.github//workflows/dev-standards.yml'], enabled:true},", 1), "warn"},
+		{"later-source-double-slash", strings.Replace(protectedRenovate, "automerge: false},", "automerge: false}, {matchFileNames:['.standards//mise.project.toml'], automerge:true},", 1), "warn"},
+		{"later-unrecognized-file", strings.Replace(protectedRenovate, "automerge: false},", "automerge: false}, {matchFileNames:['package-lock.json'], enabled:true},", 1), "warn"},
+		{"earlier-lockfile", strings.Replace(protectedRenovate, "packageRules: [", "packageRules: [{matchFileNames:['mise.lock'], enabled:true},", 1), "pass"},
+		{"mixed-safe-lockfile", strings.Replace(protectedRenovate, "'mise.toml'", "'mise.toml','mise.lock'", 1), "warn"},
+		{"uppercase-protection", strings.Replace(protectedRenovate, "'mise.toml'", "'MISE.TOML'", 1), "warn"},
+		{"unicode-fold-protection", strings.Replace(protectedRenovate, "'mise.toml'", "'mi\u017fe.toml'", 1), "warn"},
+		{"unicode-kelvin-protection", strings.Replace(protectedRenovate, "workflows/dev-standards.yml", "wor\u212aflows/dev-standards.yml", 1), "warn"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tree := adoptWithAutomation(t)

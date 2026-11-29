@@ -78,10 +78,12 @@ JSON にはファイル名、ルール ID、行の内容が含まれうる。診
 - 共通 CI は既存の除外を維持するため `--unsafe-auto-load-config` を使う。
   `.betterleaks.toml` がなければ `.gitleaks.toml` も読みうる。
   PR 自身が検出ルールを置き換えたり検出を除外したりできるので、CI の成功だけでマージしない。
-- 設定ファイル、`extend` で参照するファイル、`.gitleaksignore`、`betterleaks:allow` と
+- 設定ファイル、`extend` で参照するファイル、`.betterleaksignore`、`.gitleaksignore`、`betterleaks:allow` と
   `gitleaks:allow` コメント、検査ワークフローの変更は、必ず差分レビューの対象にする。
   除外対象が実際の secret でないこと、`useDefault = true`、除外の範囲、追加ルールを確認する。
   設定変更と secret の追加を同じ PR に入れて検出を回避する変更を受け入れない。
+  betterleaks 1.10.1 は `.betterleaksignore` を優先し、なければ `.gitleaksignore` を読む。
+  fingerprint の追加・変更・削除もレビューし、片方のファイルだけを保護しない。
 - 次の CODEOWNERS の例を利用先の `.github/CODEOWNERS` に既存設定を保持して追加する。
   `@security-team` は実際のレビュー担当へ置き換え、ブランチ保護で code owner のレビューを必須にする。
   行内除外は任意のファイルに書けるため、この例だけで全件を機械的に保護できるわけではない。
@@ -90,6 +92,7 @@ JSON にはファイル名、ルール ID、行の内容が含まれうる。診
 ```text
 /.betterleaks.toml @security-team
 /.gitleaks.toml @security-team
+/.betterleaksignore @security-team
 /.gitleaksignore @security-team
 /.github/CODEOWNERS @security-team
 ```

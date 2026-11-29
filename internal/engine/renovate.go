@@ -2,7 +2,6 @@ package engine
 
 import (
 	"encoding/json"
-	"strings"
 
 	"github.com/titanous/json5"
 )
@@ -80,7 +79,13 @@ func (t *Tree) renovateResult(component string) Result {
 		files, exact := rule["matchFileNames"].([]any)
 		for _, file := range files {
 			name, ok := file.(string)
-			if !ok || containsPattern(name) {
+			// 別名・別ファイルも lockFiles や matcher の正規化を経て保護対象に一致しうる。
+			// 対応する4パス以外を非干渉と推測せず、後続の保護ルールでのみ確認し直す。
+			supported := false
+			for _, target := range targets {
+				supported = supported || name == target
+			}
+			if !ok || !supported {
 				exact = false
 			}
 		}
@@ -91,7 +96,7 @@ func (t *Tree) renovateResult(component string) Result {
 			}
 			for _, file := range files {
 				name, _ := file.(string)
-				if !strings.EqualFold(name, target) {
+				if name != target {
 					continue
 				}
 				key := "enabled"
@@ -114,7 +119,3 @@ func (t *Tree) renovateResult(component string) Result {
 }
 
 const mainGeneratedWorkflow = ".github/workflows/dev-standards.yml"
-
-func containsPattern(s string) bool {
-	return strings.ContainsAny(s, "*?[]{}()!\\") || strings.HasPrefix(s, "/")
-}

@@ -249,6 +249,99 @@ func TestSecretScanPreservesToolStartupFailure(t *testing.T) {
 	}
 }
 
+// 優先される ignore ファイルだけの変更で検出が消える経路を、実バイナリで固定する。
+func TestSecretIgnoreFilePriorityAndFingerprintSuppression(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("generated steps run on GitHub-hosted Linux")
+	}
+	if _, err := exec.LookPath("mise"); err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal("CI must run the secret scan step")
+		}
+		t.Skip("mise is not installed")
+	}
+	var scan string
+	for _, step := range parseSupplyChain(t, componentWorkflow(defaultManifest(), "")).Jobs["supply-chain"].Steps {
+		if step.Name == "Scan the working tree for secrets" {
+			scan = step.Run
+		}
+	}
+	dir := t.TempDir()
+	var fixture strings.Builder
+	for _, seed := range []string{"A", "B"} {
+		value := "ghp_" + fmt.Sprintf("%x", sha256.Sum256([]byte("INVALID IGNORE FIXTURE "+seed)))[:36]
+		fmt.Fprintf(&fixture, "token=%s\n", value)
+	}
+	write(t, dir, "fixture.txt", fixture.String())
+	// 場所の確認は非公開の JSON に限定し、fingerprint 取得後すぐに削除する。
+	report := filepath.Join(t.TempDir(), "report.json")
+	if err := os.WriteFile(report, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, scanErr := runWorkflowStep(t, dir, "umask 077\nmise exec aqua:betterleaks/betterleaks@1.10.1 -- betterleaks dir --no-banner --redact --unsafe-auto-load-config --report-format json --report-path \"$PRIVATE_REPORT\" .", []string{"PRIVATE_REPORT=" + report})
+	var exit *exec.ExitError
+	if !errors.As(scanErr, &exit) || exit.ExitCode() != 1 {
+		t.Fatal("control scanner did not detect the fixture")
+	}
+	info, err := os.Stat(report)
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatal("private report permissions changed")
+	}
+	data, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal("private report could not be read")
+	}
+	if err := os.Remove(report); err != nil {
+		t.Fatal("private report could not be removed")
+	}
+	var findings []struct{ Fingerprint string }
+	if json.Unmarshal(data, &findings) != nil || len(findings) != 2 {
+		t.Fatal("control report lacks the expected findings")
+	}
+	var fingerprints []string
+	for _, finding := range findings {
+		if finding.Fingerprint == "" {
+			t.Fatal("control report lacks a fingerprint")
+		}
+		fingerprints = append(fingerprints, finding.Fingerprint)
+	}
+	ignored := strings.Join(fingerprints, "\n") + "\n"
+	for _, tc := range []struct {
+		name   string
+		files  map[string]string
+		ignore bool
+	}{
+		{"none", nil, false},
+		{"legacy", map[string]string{".gitleaksignore": ignored}, true},
+		{"modern", map[string]string{".betterleaksignore": ignored}, true},
+		{"legacy-partial", map[string]string{".gitleaksignore": fingerprints[0] + "\n"}, false},
+		{"modern-partial", map[string]string{".betterleaksignore": fingerprints[0] + "\n"}, false},
+		{"modern-empty-wins", map[string]string{".betterleaksignore": "\n", ".gitleaksignore": ignored}, false},
+		{"modern-fingerprints-win", map[string]string{".betterleaksignore": ignored, ".gitleaksignore": "\n"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, name := range []string{".betterleaksignore", ".gitleaksignore"} {
+				if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
+					t.Fatal("ignore fixture could not be reset")
+				}
+			}
+			for name, content := range tc.files {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+					t.Fatal("ignore fixture could not be written")
+				}
+			}
+			output, err := runWorkflowStep(t, dir, scan, nil)
+			if tc.ignore {
+				if err != nil || output != "Secret scan passed.\n" {
+					t.Fatal("fingerprints did not suppress the findings")
+				}
+			} else if !errors.As(err, &exit) || exit.ExitCode() != 1 || output != "Secret scan failed (finding or scanner error); inspect locally in a private terminal.\n" {
+				t.Fatal("scan did not retain the findings or fixed output")
+			}
+		})
+	}
+}
+
 func TestRequiredJobFailsUnlessSupplyChainSucceeded(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("generated steps run on GitHub-hosted Linux")
