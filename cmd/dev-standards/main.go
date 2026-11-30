@@ -33,7 +33,7 @@ func execute(args []string, out, errOut io.Writer) error {
 	}
 	command := args[0]
 	switch command {
-	case "audit", "onboard", "sync", "host-init", "maintain", "prepare", "finish", "hook", "feedback", "session-verify":
+	case "audit", "onboard", "sync", "host-init", "maintain", "prepare", "finish", "hook", "feedback", "session-verify", "runtime-check", "install-runtime":
 		return automationCommand(command, args[1:], out, errOut)
 	}
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
@@ -74,7 +74,7 @@ func execute(args []string, out, errOut io.Writer) error {
 		return err
 	}
 	// 更新計画は新しい CLI で作成し、採用済みの旧ランタイムへ委譲しない。
-	if command == "check" || command == "verify" || (command == "plan" && !upgrade) {
+	if command == "check" || command == "verify" || command == "format-check" || (command == "plan" && !upgrade) {
 		if handled, err := forwardRuntime(*root, command, args[1:], out, errOut); handled || err != nil {
 			return err
 		}

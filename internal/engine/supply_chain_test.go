@@ -18,6 +18,7 @@ import (
 const mainWorkflowPath = ".github/workflows/dev-standards.yml"
 
 type supplyChainStep struct {
+	ID   string            `yaml:"id"`
 	Name string            `yaml:"name"`
 	Uses string            `yaml:"uses"`
 	Run  string            `yaml:"run"`

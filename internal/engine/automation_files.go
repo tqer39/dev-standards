@@ -3,8 +3,10 @@ package engine
 import (
 	"encoding/json"
 	"fmt"
-	bundle "github.com/tqer39/dev-standards"
 	"strings"
+
+	"github.com/BurntSushi/toml"
+	bundle "github.com/tqer39/dev-standards"
 )
 
 // automationPaths is the delivery set of the default codexcli target.
@@ -33,7 +35,7 @@ var claudeInputs = []string{claudeInstructionsPath, claudeSettingsPath}
 
 var supportedTargets = []string{"codexcli", "claudecode"}
 
-const hookCommand = "\"$(git rev-parse --show-toplevel)/.standards/cache/dev-standards\" hook"
+const hookCommand = "cd \"$(git rev-parse --show-toplevel)\" || exit 1; mise run --skip-tools --raw --quiet standards:runtime-check || exit 1; exec ./.standards/cache/dev-standards hook"
 
 // With rulesync, AGENTS.md stays a rulesync output and the shared entry is
 // delivered as a rulesync rule instead.
@@ -214,7 +216,7 @@ func (t *Tree) automationFiles(p *Plan, desired map[string]Snapshot, m Manifest)
 		return t.appendRuleGuidance(desired)
 	}
 	if contains(m.AI.Targets, "codexcli") {
-		hook := map[string]any{"type": "command", "command": hookCommand, "commandWindows": "powershell -NoProfile -Command \"& ((git rev-parse --show-toplevel) + '/.standards/cache/dev-standards.exe') hook\"", "timeout": 30}
+		hook := map[string]any{"type": "command", "command": hookCommand, "commandWindows": "powershell -NoProfile -Command \"Set-Location (git rev-parse --show-toplevel); if ($LASTEXITCODE -ne 0) { exit 1 }; mise run --skip-tools --raw --quiet standards:runtime-check; if ($LASTEXITCODE -ne 0) { exit 1 }; & .\\.standards\\cache\\dev-standards.exe hook; exit $LASTEXITCODE\"", "timeout": 30}
 		if err := hookFile(p, desired, previous, codexHooksPath, ".standards/hooks.local.json", hook); err != nil {
 			return err
 		}
@@ -281,20 +283,70 @@ run = "./.standards/cache/dev-standards finish"
 
 ["standards:feedback"]
 run = "./.standards/cache/dev-standards feedback"
+
 `
 }
 
 func automatedTasksFor(base string) string {
 	raw := strings.ReplaceAll(base+automationTasks(), "run = \"dev-standards ", "run = \"./.standards/cache/dev-standards ")
 	var lines []string
+	section := 0
 	for _, line := range strings.Split(raw, "\n") {
+		if strings.HasPrefix(line, "[") {
+			section = len(lines)
+		}
 		lines = append(lines, line)
 		if command, ok := strings.CutPrefix(line, `run = "./.standards/cache/dev-standards `); ok {
 			command = strings.TrimSuffix(command, `"`)
 			lines = append(lines, `run_windows = '.\.standards\cache\dev-standards.exe `+command+`'`)
+			found := false
+			for i := section; i < len(lines); i++ {
+				if strings.HasPrefix(lines[i], "depends = [") {
+					lines[i] = strings.Replace(lines[i], "depends = [", `depends = ["standards:runtime-check", `, 1)
+					found = true
+					break
+				}
+			}
+			if !found {
+				lines = append(lines, `depends = ["standards:runtime-check"]`)
+			}
 		}
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(lines, "\n") + runtimeCheckTask()
+}
+
+// ロックをテンプレートで読み、古い CLI の起動前に止める。hook の JSON 入力は消費しない。
+func runtimeCheckTask() string {
+	const valid = `{% set lock = read_json(path='.standards/lock.json') %}{% if lock.version is matching(pat="^[0-9]+[.][0-9]+[.][0-9]+$") and lock.bundleSha256 is matching(pat="^[0-9a-f]{64}$") %}`
+	const message = "採用版の CLI を選択できません。mise run standards:cache-install を実行してください。"
+	posix := valid + `actual=$(./.standards/cache/dev-standards version 2>/dev/null) || actual=''
+if [ "$actual" != 'dev-standards {{ lock.version }} bundle={{ lock.bundleSha256 }}' ]; then
+  if ./.standards/cache/dev-standards runtime-check >/dev/null 2>&1; then exit 0; fi
+  echo '` + message + `' >&2
+  exit 1
+fi{% else %}echo 'ロックの識別子が不正です。' >&2; exit 1{% endif %}`
+	windows := `powershell -NoProfile -Command "` + valid + `$actual = & .\.standards\cache\dev-standards.exe version 2>$null; if ($LASTEXITCODE -ne 0 -or $actual -cne 'dev-standards {{ lock.version }} bundle={{ lock.bundleSha256 }}') { & .\.standards\cache\dev-standards.exe runtime-check *> $null; if ($LASTEXITCODE -eq 0) { exit 0 }; [Console]::Error.WriteLine('` + message + `'); exit 1 }{% else %}exit 1{% endif %}"`
+	return fmt.Sprintf("\n[\"standards:runtime-check\"]\nhide = true\nrun = %q\nrun_windows = %q\n", posix, windows)
+}
+
+// 利用先が既に用意した install タスクは上書きしない。
+func runtimeInstallTask(project, extensions string) string {
+	common := `
+["standards:cache-install"]
+description = "設定を変更せずロックの採用版の CLI をキャッシュへ配置"
+tools = { go = "1.27.4" }
+run = """{% set lock = read_json(path='.standards/lock.json') %}{% if lock.version is matching(pat="^[0-9]+[.][0-9]+[.][0-9]+$") %}go run github.com/tqer39/dev-standards/cmd/dev-standards@v{{ lock.version }} install-runtime --repo .{% else %}exit 2{% endif %}"""
+`
+	projectMeta, _ := toml.Decode(project, new(map[string]any))
+	extensionMeta, _ := toml.Decode(extensions, new(map[string]any))
+	if projectMeta.IsDefined("tasks", "standards:install") || extensionMeta.IsDefined("standards:install") {
+		return common
+	}
+	return common + `
+["standards:install"]
+description = "ロックの採用版の CLI をキャッシュへ配置"
+depends = ["standards:cache-install"]
+`
 }
 
 const versionLagWorkflowPath = ".github/workflows/dev-standards-version-lag.yml"
@@ -431,10 +483,9 @@ jobs:
 
 // Runs before the project's tools and dependencies are installed. Both tools are
 // pinned in the command so the project's mise.toml stays untouched; mise installs
-// only the named tool. The cache is off so this job cannot seed the main job's
-// tool cache with a partial install.
-// zizmor audits only the workflows generated here: existing project workflows
-// may still have findings, and auditing them would break CI on upgrade.
+// only the named tool. 検査専用のパスと完全一致のキーでプロジェクト用キャッシュから分離する。
+// 保存は既定ブランチの成功した push に限り、PR は読み取りだけにする。
+// 既存ワークフローの指摘は更新を止めず、生成物の必須検査は維持する。
 // PR 自身が設定を変えられるため、除外変更には guidance の必須レビューを適用する。
 // ファイル名・ルール ID・診断も秘密情報を含みうるので、全出力を捨て固定文だけ表示する。
 const supplyChainJob = `  supply-chain:
@@ -449,8 +500,19 @@ const supplyChainJob = `  supply-chain:
           version: 2026.10.24
           install: false
           cache: false
-      - name: Audit generated workflows
+          mise_dir: ${{ runner.temp }}/dev-standards-supply-chain
+` + supplyChainCacheRestore + `      - name: Audit generated workflows
         run: mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows/dev-standards.yml ` + versionLagWorkflowPath + `
+      - name: Audit all workflows (warning)
+        if: ${{ !cancelled() }}
+        run: |
+          audit_status=0
+          mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows || audit_status=$?
+          case "$audit_status" in
+            0) ;;
+            13|14) echo '::warning::Workflow audit found medium or high findings; review the zizmor output.' ;;
+            *) exit "$audit_status" ;;
+          esac
       - name: Scan the working tree for secrets
         if: ${{ !cancelled() }}
         run: |
@@ -462,4 +524,26 @@ const supplyChainJob = `  supply-chain:
             echo "Secret scan failed (finding or scanner error); inspect locally in a private terminal."
           fi
           exit "$scan_status"
+` + supplyChainCacheSave
+
+const supplyChainCacheRestore = `      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        name: Restore audit tools
+        id: audit-tools
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          path: ${{ runner.temp }}/dev-standards-supply-chain/installs
+          key: dev-standards-supply-chain-v1-${{ runner.os }}-${{ runner.arch }}-mise-2026.10.24-zizmor-1.32.0-betterleaks-1.10.1
+      - name: Discard partial audit tool cache
+        if: ${{ steps.audit-tools.outputs.cache-hit != 'true' }}
+        env:
+          AUDIT_TOOL_INSTALLS: ${{ runner.temp }}/dev-standards-supply-chain/installs
+        run: rm -rf -- "$AUDIT_TOOL_INSTALLS"
+`
+
+const supplyChainCacheSave = `      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        name: Save audit tools
+        if: ${{ success() && steps.audit-tools.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        with:
+          path: ${{ runner.temp }}/dev-standards-supply-chain/installs
+          key: dev-standards-supply-chain-v1-${{ runner.os }}-${{ runner.arch }}-mise-2026.10.24-zizmor-1.32.0-betterleaks-1.10.1
 `

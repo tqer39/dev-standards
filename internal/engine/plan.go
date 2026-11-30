@@ -19,7 +19,7 @@ const vendorPath = ".standards/vendor/gitignore/go-linux-macos-windows.txt"
 const ignoreURL = "https://www.toptal.com/developers/gitignore/api/go,linux,macos,windows"
 
 var managedPaths = []string{".editorconfig", ".gitignore", ".gitattributes", "mise.toml", ".standards/tasks.standards.toml"}
-var reservedTasks = []string{"bootstrap", "lint", "format", "format:check", "test", "build", "check", "standards:bootstrap:npm", "standards:plan", "standards:check", "standards:verify", "standards:prepare", "standards:finish", "standards:version", "standards:companions"}
+var reservedTasks = []string{"bootstrap", "lint", "format", "format:check", "test", "build", "check", "standards:bootstrap:npm", "standards:plan", "standards:check", "standards:verify", "standards:prepare", "standards:finish", "standards:version", "standards:companions", "standards:runtime-check", "standards:cache-install"}
 
 func (t *Tree) Plan(req Request) (*Plan, error) {
 	if _, err := bundle.ResolveProfile("go"); err != nil {
@@ -373,7 +373,7 @@ func (t *Tree) Plan(req Request) (*Plan, error) {
 		}
 	}
 	if len(m.AI.Targets) > 0 {
-		desired[".standards/tasks.standards.toml"] = file(automatedTasksFor(tasksWithCompanions(m, p.Inputs[".standards/tasks.project.toml"].Content)))
+		desired[".standards/tasks.standards.toml"] = file(automatedTasksFor(tasksWithCompanions(m, p.Inputs[".standards/tasks.project.toml"].Content)) + runtimeInstallTask(rootMise, p.Inputs[".standards/tasks.project.toml"].Content))
 	}
 	required := append([]string{vendorPath}, componentInputs(component)...)
 	for _, c := range m.Companions {
