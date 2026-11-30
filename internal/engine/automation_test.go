@@ -18,7 +18,7 @@ func TestGeneratedActionsFollowSharedSecurityGuidance(t *testing.T) {
 	// Both distributed workflows must satisfy CORE-ACTIONS-SECURITY,
 	// including the version comment required alongside each full SHA.
 	pinned := regexp.MustCompile(`^\s*- uses: [^@]+@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+\s*$`)
-	for name, workflow := range map[string]string{"standards": projectWorkflow, "version-lag": versionLagWorkflow} {
+	for name, workflow := range map[string]string{"standards": projectWorkflow, "version-lag": versionLagWorkflow, "dependabot": dependabotWorkflowFor(defaultManifest())} {
 		t.Run(name, func(t *testing.T) {
 			for _, line := range strings.Split(workflow, "\n") {
 				if strings.Contains(line, "uses:") && !pinned.MatchString(line) {
@@ -221,7 +221,7 @@ func TestAutomationCheckoutKeepsCanonicalLineEndings(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	run("checkout", "HEAD", "--", "AGENTS.md", ".codex/hooks.json", ".standards/rules.md", ".github/workflows/dev-standards.yml", versionLagWorkflowPath)
+	run("checkout", "HEAD", "--", "AGENTS.md", ".codex/hooks.json", ".standards/rules.md", ".github/workflows/dev-standards.yml", versionLagWorkflowPath, dependabotWorkflowPath)
 	p, err = tree.Plan(Request{Mode: "upgrade", Automation: true})
 	if err != nil {
 		t.Fatal(err)

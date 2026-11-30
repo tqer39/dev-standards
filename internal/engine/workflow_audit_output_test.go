@@ -57,11 +57,12 @@ func TestWorkflowAuditsNeverPrintValuesOnFindingLines(t *testing.T) {
 		}
 		t.Skip("mise が必要")
 	}
-	for _, target := range []string{".github/workflows/ci.yml", mainWorkflowPath, versionLagWorkflowPath} {
+	for _, target := range []string{".github/workflows/ci.yml", mainWorkflowPath, versionLagWorkflowPath, dependabotWorkflowPath} {
 		t.Run(filepath.Base(target), func(t *testing.T) {
 			dir := t.TempDir()
 			write(t, dir, mainWorkflowPath, componentWorkflow(defaultManifest(), ""))
 			write(t, dir, versionLagWorkflowPath, versionLagWorkflowFor(defaultManifest()))
+			write(t, dir, dependabotWorkflowPath, dependabotWorkflowFor(defaultManifest()))
 			values := []string{}
 			for _, seed := range []string{"A", "B"} {
 				prefix, length := "ghp_", 36
@@ -123,7 +124,7 @@ func TestWorkflowAuditsSuppressStartupDiagnosticsAndPreserveStatuses(t *testing.
 	for _, binary := range []string{"mise", "zizmor"} {
 		write(t, dir, binary, `#!/bin/sh
 case "$*" in
-  'exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows'|'exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows/dev-standards.yml .github/workflows/dev-standards-version-lag.yml'|'--offline --min-severity medium .github') ;;
+  'exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows'|'exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows/dev-standards.yml .github/workflows/dev-standards-version-lag.yml .github/workflows/dev-standards-dependabot-alerts.yml'|'--offline --min-severity medium .github') ;;
   *) exit 99 ;;
 esac
 echo "$PRIVATE_DIAGNOSTIC"

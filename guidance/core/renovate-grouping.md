@@ -44,7 +44,8 @@ Renovate は最初に見つけた設定を使うため、保護ルールだけ�
       "matchFileNames": [
         "mise.toml",
         ".github/workflows/dev-standards.yml",
-        ".github/workflows/dev-standards-version-lag.yml"
+        ".github/workflows/dev-standards-version-lag.yml",
+        ".github/workflows/dev-standards-dependabot-alerts.yml"
       ],
       "enabled": false
     },
@@ -55,6 +56,10 @@ Renovate は最初に見つけた設定を使うため、保護ルールだけ�
   ]
 }
 ```
+
+既存利用先で Dependabot 期限通知を追加する版へ更新するときは、既存の除外を保持したまま
+`matchFileNames` に `.github/workflows/dev-standards-dependabot-alerts.yml` を追加する。
+dev-standards は利用先の Renovate 設定を自動で書き換えない。
 
 正本の `.standards/mise.project.toml` を更新したら、同じ PR で `dev-standards plan` と `apply` を実行し、
 生成物と状態を揃えてからレビューする。採用版の更新には `plan --upgrade` を使う。

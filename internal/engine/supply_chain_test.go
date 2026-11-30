@@ -113,7 +113,7 @@ func TestSupplyChainJobGatesRequiredJobInEveryProfile(t *testing.T) {
 					}
 				}
 			}
-			if !strings.Contains(audit, "mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium "+mainWorkflowPath+" "+versionLagWorkflowPath+" >/dev/null 2>&1") {
+			if !strings.Contains(audit, "mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium "+mainWorkflowPath+" "+versionLagWorkflowPath+" "+dependabotWorkflowPath+" >/dev/null 2>&1") {
 				t.Fatalf("audit must be pinned and limited to generated workflows: %s", audit)
 			}
 			if !strings.Contains(secrets, "mise exec aqua:betterleaks/betterleaks@1.10.1 -- betterleaks dir --no-banner --redact --unsafe-auto-load-config . >/dev/null 2>&1") {
@@ -398,6 +398,7 @@ func TestNodePreflightDirectlyFollowsCheckoutInEveryJob(t *testing.T) {
 			workflows := map[string]string{
 				mainWorkflowPath:       componentWorkflow(m, ""),
 				versionLagWorkflowPath: versionLagWorkflowFor(m),
+				dependabotWorkflowPath: dependabotWorkflowFor(m),
 			}
 			for path, content := range workflows {
 				for name, job := range parseSupplyChain(t, content).Jobs {

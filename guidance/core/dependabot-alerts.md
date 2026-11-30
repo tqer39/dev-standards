@@ -13,7 +13,10 @@ Dependabot アラートを open のまま残さない。
 - もう使っていないリポジトリは、アラートを残したままにせずアーカイブする。
   Dependabot はアーカイブ済みのリポジトリを検査しないので、アーカイブしたリポジトリは対象外とする。
 
-有効かどうかは次のコマンドで確かめる。有効なら 204、無効なら 404 が返る。
+有効かどうかは次のコマンドで確かめる。このエンドポイントは Administration の read 権限が必要。
+その権限があり対象リポジトリへアクセスできることを先に確認する。
+その条件で有効なら 204、無効なら 404 が返る。権限不足や対象へのアクセス不可でも 404 になり得るため、
+404 だけで無効とは判断しない。`vulnerability-alerts: read` だけのワークフローではこの確認 API を使わない。
 
 ```sh
 gh api -i repos/{owner}/{repo}/vulnerability-alerts
@@ -128,9 +131,10 @@ uv の `exclude-newer` が絶対日時の場合は、待機期間が過ぎても
 例外を使わない更新でも、`CORE-DEPENDENCY-INTAKE` の手順で配布物の公開時刻と待機期間を確かめ、
 日時の更新、`uv lock`、lockfile 全体の差分と修正版の確認を行う。
 
-- medium と low は、待機期間の例外を入れない。
-  期限は早くても修正版の公開から 30 日後で、待機期間より長いので、待機期間が過ぎてから取り込む。
-- critical と high は、待機期間が過ぎるのを待つと期限を越える場合だけ、例外を入れる。
+- medium と low は、待機期間が期限に収まる場合は例外を入れず、待機期間が過ぎてから取り込む。
+  待機期間が 30 日を超える設定も、期限を延ばす理由にはしない。
+- 重大度によらず、待機期間が過ぎるのを待つと期限を越える場合だけ、該当パッケージに例外を入れる。
+  medium と low の 30 日を超える待機期間にも適用する。
 - 例外にできるのは、アドバイザリのどの脆弱な範囲にも含まれない版とする。
   `first_patched_version` の版に限らず、同じ脆弱性を直した後の版や、別の系統の修正版も含む。
   例外を入れる前に、取り込む版がこの条件を満たし、公式のリポジトリから公開された版であることを確かめる。
@@ -163,12 +167,47 @@ uv の `exclude-newer` が絶対日時の場合は、待機期間が過ぎても
 GitHub Actions では、ワークフローの `permissions` に `vulnerability-alerts: read` を書くと、
 `GITHUB_TOKEN` で Dependabot アラートを読める。`security-events` は code scanning のアラートの権限で、
 Dependabot アラートは読めない。
-期限を過ぎたアラートを定期のワークフローで検知する仕組みは、この版では生成しない。
+自律保守を有効にした利用先には、独立した
+`.github/workflows/dev-standards-dependabot-alerts.yml` を生成する。
+毎日 00:43 UTC と手動実行で open のアラートを全ページ取得し、期限を過ぎたものがあればジョブを失敗させる。
+GitHub の Actions 通知を使い、Issue は自動作成しない。期限切れがなければ何も出さず成功する。
+アラートが無効、権限不足、通信失敗、期限の判定不能は成功にせず、確認が必要なことを固定文で知らせる。
+読み取りの失敗だけでは無効と権限不足を断定せず、両方の確認を案内する。
+アラート番号と期限だけを表示し、API 応答や例外の本文、URL、パッケージ名、認証情報は表示しない。
+利用先の既存ファイルは所有権の衝突として保護する。共通指示だけの利用先には生成しない。
+既存利用先では、採用版の更新時に Renovate の生成物保護へこのワークフローのパスも追加する。
+設定の正本と例は [Renovate のルール](renovate-grouping.md)を参照する。
+actionlint 1.7.12 を使う利用先では、新しい権限の未認識により独自の検査が失敗する。
+採用版の更新前に [限定した互換性設定](actions-security.md#actionlint-1712-との互換性)を既存設定へ追加するか、対応版へ更新する。
+
+Actions 自体が無効な場合や、公開リポジトリで 60 日間活動がなく schedule が停止した場合は、この通知も動かない。
+schedule の通知先は、cron を最後に変更したアカウントになる。
+採用時にそのアカウントの通知設定と受信者を確認し、ワークフローの停止も別に確認する。
+
+チェックアウトは常に既定ブランチとし、導入日はその first-parent の全履歴から
+`.standards/rules.md` に `CORE-DEPENDABOT-ALERTS` が最初に入ったコミットの日時を使う。
+マージで導入した場合は、作業ブランチの日時ではなく取り込んだマージコミットの日時を使う。
+再適用やワークフローの追加で導入日をリセットしない。
+再オープンは、REST API の「最後に状態が変わった日時」である `updated_at` を候補に含める。
+修正版の公開日は `first_patched_version` の版だけを調べる。
+npm は公式レジストリの `time`、PyPI はその版の配布物の最初の `upload_time_iso_8601`、
+Go、Maven、NuGet、Rust、RubyGems は deps.dev の `publishedAt`（レジストリが報告した公開日時）を使う。
+検知日・導入日・再オープン日だけで期限内と分かる場合は、公開日を問い合わせず成功する。
+それらの期限を過ぎていて公開日が取得できない版・エコシステムでは、検知日を代用せず
+期限の判定不能として失敗させ、個別に確認する。未知の重大度や未来の起点も成功にしない。
+修正版がない場合は検知日・導入日・再オープン日の候補で判定する。
+
+この通知はルール違反の確定ではなく、期限を過ぎた open アラートの再確認を求める。
+major 更新の延期を Issue に記録したアラートも、理由と予定を忘れないよう通知に含める。
+Issue の存在だけで無期限に通知を抑止したり、自動で dismiss したりはしない。
+`check` と `verify` の `review_required` は維持し、個別の消化・延期の妥当性は人が確認する。
 
 ## 一次情報
 
 - [Dependabot アラートの REST API](https://docs.github.com/en/rest/dependabot/alerts)
 - [Dependabot アラートについて](https://docs.github.com/en/code-security/concepts/supply-chain-security/about-dependabot-alerts)
 - [ワークフローの `permissions`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions)
+- [PyPI の JSON API](https://docs.pypi.org/api/json/)
+- [deps.dev の公開日時](https://docs.deps.dev/api/v3/#getversion)
 - [Renovate の `vulnerabilityAlerts`](https://docs.renovatebot.com/configuration-options/#vulnerabilityalerts)
 - [Renovate の `osvVulnerabilityAlerts`](https://docs.renovatebot.com/configuration-options/#osvvulnerabilityalerts)

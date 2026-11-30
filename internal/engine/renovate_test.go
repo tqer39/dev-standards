@@ -10,7 +10,7 @@ import (
 const protectedRenovate = `{
   // JSON5 のコメント・単一引用符・末尾カンマを含む。
   packageRules: [
-    {matchFileNames: ['mise.toml', '.github/workflows/dev-standards.yml', '.github/workflows/dev-standards-version-lag.yml'], enabled: false},
+    {matchFileNames: ['mise.toml', '.github/workflows/dev-standards.yml', '.github/workflows/dev-standards-version-lag.yml', '.github/workflows/dev-standards-dependabot-alerts.yml'], enabled: false},
     {matchFileNames: ['.standards/mise.project.toml'], automerge: false},
   ],
 }`
@@ -98,7 +98,7 @@ func TestRenovateMissingAmbiguousAndUnsafeFiles(t *testing.T) {
 	if r := tree.renovateResult("main"); r.Status != "warn" {
 		t.Fatal(r)
 	}
-	write(t, tree.Root, "renovate.json", `{"packageRules":[{"matchFileNames":["mise.toml",".github/workflows/dev-standards.yml",".github/workflows/dev-standards-version-lag.yml"],"enabled":false},{"matchFileNames":[".standards/mise.project.toml"],"automerge":false}]}`)
+	write(t, tree.Root, "renovate.json", `{"packageRules":[{"matchFileNames":["mise.toml",".github/workflows/dev-standards.yml",".github/workflows/dev-standards-version-lag.yml",".github/workflows/dev-standards-dependabot-alerts.yml"],"enabled":false},{"matchFileNames":[".standards/mise.project.toml"],"automerge":false}]}`)
 	if r := tree.renovateResult("main"); r.Status != "pass" {
 		t.Fatal(r)
 	}

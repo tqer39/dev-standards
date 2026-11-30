@@ -26,13 +26,13 @@ GitHub Actions を使うリポジトリでは、すべてのワークフロー�
 このジョブは `.github/workflows` 全体を検査し、medium 以上の指摘を警告として報告する。
 既存の指摘が残る利用先でも採用版を更新できるよう、全体の指摘だけでは必須チェックを失敗にしない。
 ツールの起動・検査エラーは失敗にする。
-生成する `dev-standards.yml` と `dev-standards-version-lag.yml` は別に検査し、従来どおり指摘でも失敗にする。
+生成する `dev-standards.yml`、`dev-standards-version-lag.yml` と `dev-standards-dependabot-alerts.yml` は別に検査し、従来どおり指摘でも失敗にする。
 
 両方の監査は zizmor と起動コマンドの標準出力・標準エラーを破棄し、結果の固定文だけを表示する。
 生の診断はソースの行を含み、同じ行にある別の値も公開ログに再掲しうる。
 ファイル名や診断のメタデータにも値が入り得るため、それらも転記しない。
 全体監査の指摘は固定の warning、起動・監査エラーは固定文と非ゼロ終了で通知する。
-生成物２本は指摘でも非ゼロ終了を維持する。詳細は信頼できるローカル環境の非公開端末で確認し、
+生成物３本は指摘でも非ゼロ終了を維持する。詳細は信頼できるローカル環境の非公開端末で確認し、
 出力を CI・Issue・PR・artifact に貼らない。後続の secret 検査は既に出たログを消せない。
 利用先が独自の CI やタスクで監査する場合も、標準出力・標準エラーを破棄し、固定文と終了コードで通知する。
 ツール取得の失敗も同じ扱いにするため、公開ログだけでは取得・設定・監査のどこが原因かは分からない。
@@ -41,10 +41,10 @@ GitHub Actions を使うリポジトリでは、すべてのワークフロー�
 信頼した作業ツリーの非公開端末で、CI と同じ固定版・対象を確認するには次を実行する。
 この出力には値が含まれ得るため、公開先へ転記しない。
 
-生成物２本の必須監査:
+生成物３本の必須監査:
 
 ```sh
-mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows/dev-standards.yml .github/workflows/dev-standards-version-lag.yml
+mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows/dev-standards.yml .github/workflows/dev-standards-version-lag.yml .github/workflows/dev-standards-dependabot-alerts.yml
 ```
 
 全ワークフローの監査:
@@ -61,6 +61,30 @@ mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity mediu
 
 既存の独自監査では、必須の失敗判定を維持したまま、生の診断を破棄して固定通知に切り替える。
 この移行は利用先の CI の正本で行い、`check` の成功だけで出力保護が済んだと判断しない。
+
+## actionlint 1.7.12 との互換性
+
+dev-standards 本体と生成 CI は actionlint を実行しない。
+利用先で別に実行する actionlint 1.7.12 は、GitHub が対応する `vulnerability-alerts: read` を未認識として失敗する。
+対応版への更新を確認するか、既存の `.github/actionlint.yaml` または `.github/actionlint.yml` に、
+次のファイルと診断だけに限定した互換性設定を追加する。既存の設定を保持し、同名のファイルを新規生成して上書きしない。
+
+```yaml
+paths:
+  .github/workflows/dev-standards-dependabot-alerts.yml:
+    ignore:
+      - '^unknown permission scope "vulnerability-alerts"\.'
+```
+
+`paths` が既にあればその中へ追加し、同じ対象パスが既にあれば既存の `ignore` に追記する。
+permissions 全体や全ワークフローを除外せず、別の権限の誤記・別ファイルの診断は失敗のまま維持する。
+この設定は権限を増やさない。`vulnerability-alerts: read` の固定、生成物の再生成照合と zizmor の必須監査も維持する。
+利用先の CI とローカルで同じ設定を読み、対応版で診断が消えたらこの互換性設定を外す。
+dev-standards は利用先が所有する actionlint 設定を自動変更しない。採用版の更新前に利用先で整える。
+
+設定形式は [actionlint 1.7.12 の公式文書](https://github.com/rhysd/actionlint/blob/v1.7.12/docs/config.md)を参照する。
+
+## 検査ツールのキャッシュ
 
 検査ツールの配置先とキャッシュキーはプロジェクトのツールから分離する。
 キーには OS、CPU、mise、zizmor、betterleaks の版を含め、前方一致の復元は使わない。
