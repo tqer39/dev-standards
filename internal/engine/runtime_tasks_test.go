@@ -101,7 +101,12 @@ func main() {
 	runHook := func() (string, error) {
 		cmd := exec.Command("bash", "-c", hook.Command)
 		if runtime.GOOS == "windows" {
-			cmd = exec.Command("cmd", "/c", hook.CommandWindows)
+			// cmd.exe の特殊な引数解釈で二重に引用しないよう、PowerShell 本体を直接起動する。
+			script, ok := strings.CutPrefix(hook.CommandWindows, `powershell -NoProfile -Command "`)
+			if !ok || !strings.HasSuffix(script, `"`) {
+				t.Fatal("Windows hook の起動形式が不正")
+			}
+			cmd = exec.Command("powershell", "-NoProfile", "-Command", strings.TrimSuffix(script, `"`))
 		}
 		cmd.Dir = filepath.Join(tree.Root, "child")
 		cmd.Stdin = strings.NewReader(`{"hook_event_name":"Stop","stop_hook_active":true}`)
