@@ -47,7 +47,9 @@ tsrs はプラットフォームごとのバイナリを npm の `optionalDepend
 Windows と macOS x64 向けのバイナリはない。
 固定した版にバイナリがないプラットフォームでは、tsrs を使わず tsc の型チェックを使う。
 
-dev-standards が生成する CI は `windows-latest` でも必須チェックを実行する。
+dev-standards は当面 macOS と Linux をサポートし、Windows の動作は確かめていない。
+生成する CI は Ubuntu（Swift companion の検証は macOS）で動作する。
+利用先が独自に Windows などのジョブを持つ場合も、その対応範囲を保持する。
 tsrs のタスクを必須チェックが呼ぶタスクに接続すると、バイナリがないランナーで必須チェックが失敗する。
 CI で tsrs を実行する場合は、バイナリがあるランナーに限定した別のジョブにし、必須チェックの条件に加えない。
 必須チェックの対象 OS を減らして tsrs に合わせない。

@@ -15,7 +15,7 @@ func defaultManifest() Manifest {
 	m.SchemaVersion = 1
 	m.Standard.Repository = bundle.Repository
 	m.Standard.Version = bundle.Version
-	m.Platforms = []string{"macos", "linux", "windows"}
+	m.Platforms = []string{"macos", "linux"}
 	m.Components = []Component{{"main", ".", "go"}}
 	m.AI.Targets = []string{}
 	m.Gitignore.Templates = []string{"go", "linux", "macos", "windows"}

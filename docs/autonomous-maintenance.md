@@ -297,3 +297,17 @@ DEV_STANDARDS_LIVE_TEST=1 go test ./internal/automation -run TestClaudeSavedLogi
 
 対象の保守元コミットは利用先の展開前にも永続化し、全件が完了するまで保持する。
 見直しを実行しなかった再開処理では、週次見直しの最終実行時刻を更新しない。
+
+## サポート対象の OS
+
+macOS と Linux をサポートし、Windows は当面サポートしない。
+新規の `onboard` と `adopt` では `.standards/repository.yml` の `platforms` を
+既定で `macos` と `linux` にする。Swift companion を含む場合は `macos` だけに限定する。
+既存利用先の `platforms` は採用版の更新でも保持する。
+`windows` を書いてもよく、それだけで `check` は失敗しないが、
+dev-standards は Windows での動作を確かめていない。
+
+生成する CI は従来どおり Ubuntu（Swift companion の検証は macOS）で動作し、
+`platforms` から Windows ジョブを追加しない。必須チェックの名前と集約方法も維持する。
+Windows 用の `run_windows`、hooks の起動コマンド、ランタイム処理と gitignore の定義は保持する。
+これらの定義が残っていることは、Windows の動作保証を意味しない。

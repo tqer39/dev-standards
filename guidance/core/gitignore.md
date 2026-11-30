@@ -8,13 +8,15 @@
 
 テンプレート一覧は `https://www.toptal.com/developers/gitignore/api/list?format=json` で確認できる。
 生成 API は `https://www.toptal.com/developers/gitignore/api/<カンマ区切りのテンプレート名>` を使う。
-例えば Go と対応 OS の組み合わせは `go,linux,macos,windows` とする。
+例えば Go の共通入力の組み合わせは `go,linux,macos,windows` とする。
 API の仕様は [公式 API 文書](https://docs.gitignore.io/use/api) と
 [コマンドラインの例](https://docs.gitignore.io/use/command-line) を参照する。
 
 dev-standards の現在のプロファイルでは、言語の `go`、`python`、`node` のいずれかと
 `linux,macos,windows` を採用する。取得済みの入力は `templates/base/gitignore*.txt` に保存し、
 利用先には `.standards/vendor/gitignore/` 配下へ配置する。取得元 URL と入力の SHA-256 はロックに記録する。
+Windows は当面サポートせず動作も未検証だが、Windows 由来の一時ファイルも除外できるよう、
+既存の共通入力の `windows` は保持する。これは CLI のサポート対象の宣言とは区別する。
 
 共通入力を更新するときは、API の応答を一時ファイルで受け取り、取得の成功と内容・差分を確認してから
 対応するテンプレートへ反映する。通信失敗、空の応答、エラー内容を採用入力として保存しない。
