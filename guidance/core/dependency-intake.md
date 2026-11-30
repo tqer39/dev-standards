@@ -31,14 +31,14 @@ npm:
 
 pnpm:
 
-- pnpm の版は、最寄りの `pnpm-workspace.yaml` と同じディレクトリの `package.json` の `packageManager`、
+- pnpm の版は、最寄りの `pnpm-workspace.yaml` と同じディレクトリの `package.json` の `packageManager` から読む。
   なければ `.standards/mise.project.toml` の `tools.pnpm` から読む。子の `package.json` の宣言で上書きしない。
   ワークスペースがなければ lockfile と同じディレクトリだけを読む。
   完全な `x.y.z` の版で判定し、`packageManager` の整合性ハッシュ（`+sha512...`）は除いて読む。
   pnpm の既定の自動切り替えを前提に、mise より `packageManager` を優先する。
   ただし mise が 10 未満を固定している場合は、自動切り替えが既定で無効のため、その版を根拠にする。
-  pnpm 9.7.0 以上では、ワークスペースのルートの `.npmrc` に `manage-package-manager-versions=true` が明示されていれば、
-  ワークスペースの `packageManager` に切り替わる版で判断する。9.7.0 未満はこの設定をサポートしない。
+  pnpm 9.7.0 以上では、ワークスペースのルートの `.npmrc` にある `manage-package-manager-versions=true` の明示を確認する。
+  明示されていれば、ワークスペースの `packageManager` に切り替わる版で判断する。9.7.0 未満はこの設定をサポートしない。
   mise の pnpm の指定が完全な版でない場合も、起動する版を確定できないので `warn` にする。
   `pnpm-workspace.yaml` の `managePackageManagerVersions: false`、またはワークスペース内の同じディレクトリか上位の `.npmrc` の
   `manage-package-manager-versions` が `true` と確定できない値の場合は、設定の優先順位や版ごとの違いを推測せず、版不明として `warn` にする。
@@ -53,7 +53,7 @@ pnpm:
   既定の 1 日のまま合格にするには、`minimumReleaseAgeStrict: true` を書く。
 - pnpm 11.0.0〜11.0.3 では、`minimumReleaseAge` を明示しても `minimumReleaseAgeStrict` の既定は `false` のままになる。
   この範囲の版では、`minimumReleaseAgeStrict: true` を書かないと合格にしない。
-  版によらず strict にするため、設定には `minimumReleaseAgeStrict: true` を明示する。
+  版を問わず strict とするため、設定で `minimumReleaseAgeStrict: true` を明示する。
 
 pnpm の待機期間の合格条件（次のいずれか）:
 
@@ -77,7 +77,7 @@ uv:
 - 絶対日時は時間が経っても進まないため、その後に公開された版は許可されない。
   古さだけでは意図した固定か更新漏れかを区別できず、相対指定の待機期間も設定にないため、古い日時だけでは `warn` にしない。
   `pass` は設定の形式の判定であり、待機期間の長さや修正版を取り込めることの保証ではない。
-  例外を外すときは、後述の日時更新と lock の確認を行う。
+  例外を外すときは、後述の日時更新と lock の確認をする。
 
 共通:
 
@@ -158,7 +158,7 @@ exclude-newer = "7 days"
   uv は版の公開日ではなく各 wheel・sdist の upload 時刻と比較するので、利用する環境の配布物すべてを許可する日時にする。
   新しい日時も現在から待機期間を引いた日時を越えないようにし、ほかの依存の待機を短縮しない。
   その後で除外を外して `uv lock` を実行し、`uv.lock` の日時と対象の版を確認する。
-  修正版が残り、脆弱な版に戻っていないことを確かめてから、`uv sync --locked` などの検証を行う。
+  修正版が残り、脆弱な版に戻っていないことを確かめてから、`uv sync --locked` などで検証する。
   lockfile 全体の差分も確認し、ほかの依存に意図しない更新がないか確かめる。
 - uv の絶対日時は、例外を使わず修正版を取り込む場合も、同じように配布物の公開時刻と待機期間を確かめて日時を進める。
   `uv lock` のあとで lockfile 全体の差分と修正版の維持を確認する。

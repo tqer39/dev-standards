@@ -209,7 +209,7 @@ func componentWorkflow(m Manifest, project string) string {
 	quoted := func(paths []string) string { return "'" + strings.Join(paths, "', '") + "'" }
 	workflow = strings.Replace(workflow, quoted(automationPaths), quoted(automationPathsFor(m)), 1)
 	if m.Components[0].Profile == "go" {
-		return workflow
+		return strings.Replace(workflow, "# cspell:words pathlib", "# cspell:words gofmt pathlib", 1)
 	}
 	workflow = strings.Replace(workflow, "  workflow-result:", "  standards-check:", 1)
 	if m.Components[0].Profile == "node-npm" {

@@ -198,7 +198,7 @@ func copySource(t *testing.T, source, target string) {
 			return nil
 		}
 		if d.IsDir() {
-			if d.Name() == ".git" || d.Name() == "bin" || d.Name() == ".local" || rel == filepath.FromSlash(".standards/cache") {
+			if d.Name() == ".git" || d.Name() == "bin" || d.Name() == ".local" || rel == filepath.FromSlash(".standards/cache") || rel == filepath.FromSlash("internal/engine/testdata/consumer-lint/node_modules") {
 				return filepath.SkipDir
 			}
 			return os.MkdirAll(filepath.Join(target, rel), 0755)

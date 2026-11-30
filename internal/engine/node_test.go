@@ -100,12 +100,27 @@ func TestNodeCIPreflightPreservesChecksAndOwnership(t *testing.T) {
 	if got := read(t, tree.Root, versionLagWorkflowPath); got != versionLagWorkflow {
 		t.Fatal("version-lag workflow changed without a configured preflight")
 	}
+	if workflow := read(t, tree.Root, dependabotWorkflowPath); strings.Contains(workflow, "npm ci") || strings.Contains(workflow, "mise-action") {
+		t.Fatal("事前検査を設定していない利用先に Node の導入を追加した")
+	}
 	write(t, tree.Root, "scripts/security.mjs", "process.exit(0);\n")
 	manifest := read(t, tree.Root, ".standards/repository.yml")
 	write(t, tree.Root, ".standards/repository.yml", strings.Replace(manifest, `"prBudgetSeconds":`, `"nodePreflight": "scripts/security.mjs", "prBudgetSeconds":`, 1))
 	plan, err = tree.Plan(Request{Mode: "reapply"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	beforeAlerts := read(t, tree.Root, dependabotWorkflowPath)
+	if err := tree.apply(plan, func(i int) error {
+		if i == 1 {
+			return fmt.Errorf("書き込みの失敗")
+		}
+		return nil
+	}); err == nil {
+		t.Fatal("書き込みの失敗を成功とした")
+	}
+	if read(t, tree.Root, dependabotWorkflowPath) != beforeAlerts {
+		t.Fatal("失敗後に期限通知の生成物が変わった")
 	}
 	if err := tree.Apply(plan); err != nil {
 		t.Fatal(err)
@@ -123,6 +138,10 @@ func TestNodeCIPreflightPreservesChecksAndOwnership(t *testing.T) {
 	gate := "run: node scripts/security.mjs"
 	if at := strings.Index(lag, gate); strings.Count(lag, gate) != 1 || at < strings.Index(lag, "uses: actions/checkout@") || at > strings.Index(lag, "python3 - <<'PYTHON'") {
 		t.Fatal("version-lag preflight must execute once, after checkout and before the comparison")
+	}
+	alerts := parseSupplyChain(t, read(t, tree.Root, dependabotWorkflowPath)).Jobs["dependabot-alerts"].Steps
+	if len(alerts) != 6 || alerts[1].Run != "node scripts/security.mjs" || !strings.HasPrefix(alerts[3].Uses, "jdx/mise-action@") || alerts[4].Run != "npm ci --ignore-scripts --prefix ." {
+		t.Fatalf("期限通知の事前検査・導入の順序が不正: %+v", alerts)
 	}
 	commit(t, tree.Root)
 	again, err := tree.Plan(Request{Mode: "reapply"})

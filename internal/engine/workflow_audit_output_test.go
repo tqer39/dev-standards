@@ -73,7 +73,7 @@ func TestWorkflowAuditsNeverPrintValuesOnFindingLines(t *testing.T) {
 				values = append(values, prefix+fmt.Sprintf("%x", sha256.Sum256([]byte("INVALID ZIZMOR TEST FIXTURE "+seed)))[:length])
 			}
 			write(t, dir, target, "name: Unsafe\non: pull_request\npermissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo '"+values[0]+" "+values[1]+" ${{ github.event.pull_request.title }}'\n")
-			control := "mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows"
+			control := "mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --strict-collection --min-severity medium .github/workflows"
 			raw, err := runWorkflowStep(t, dir, control, nil)
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) || exit.ExitCode() != 14 {
@@ -115,6 +115,38 @@ func TestWorkflowAuditsNeverPrintValuesOnFindingLines(t *testing.T) {
 	}
 }
 
+// 解析不能の入力をスキップして成功とせず、生の値も公開ログへ載せない。
+func TestWorkflowAuditsRejectMalformedInputsWithoutPrintingValues(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("生成 CI は Linux で実行")
+	}
+	for _, target := range []string{mainWorkflowPath, versionLagWorkflowPath, dependabotWorkflowPath, ".github/workflows/consumer.yml"} {
+		t.Run(filepath.Base(target), func(t *testing.T) {
+			dir := t.TempDir()
+			write(t, dir, mainWorkflowPath, componentWorkflow(defaultManifest(), ""))
+			write(t, dir, versionLagWorkflowPath, versionLagWorkflow)
+			write(t, dir, dependabotWorkflowPath, dependabotWorkflowFor(defaultManifest()))
+			write(t, dir, target, "name: private-marker\non: [\n")
+			for name, script := range workflowAuditSteps(t) {
+				out, err := runWorkflowStep(t, dir, script, nil)
+				if name == "Audit generated workflows" && target == ".github/workflows/consumer.yml" {
+					if err != nil || out != "Generated workflow audit passed.\n" {
+						t.Fatalf("利用先の構文不正が生成物の監査へ混入: %v %s", err, out)
+					}
+					continue
+				}
+				label := "Workflow audit"
+				if name == "Audit generated workflows" {
+					label = "Generated workflow audit"
+				}
+				if err == nil || out != label+" failed (scanner error); inspect locally in a private terminal.\n" {
+					t.Fatalf("解析失敗とログ秘匿を維持しない: %v %s", err, out)
+				}
+			}
+		})
+	}
+}
+
 // mise の取得・起動エラーと zizmor の診断の両方を覆い、値を捨てても終了コードは保持する。
 func TestWorkflowAuditsSuppressStartupDiagnosticsAndPreserveStatuses(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -124,7 +156,7 @@ func TestWorkflowAuditsSuppressStartupDiagnosticsAndPreserveStatuses(t *testing.
 	for _, binary := range []string{"mise", "zizmor"} {
 		write(t, dir, binary, `#!/bin/sh
 case "$*" in
-  'exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows'|'exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows/dev-standards.yml .github/workflows/dev-standards-version-lag.yml .github/workflows/dev-standards-dependabot-alerts.yml'|'--offline --min-severity medium .github') ;;
+  'exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --strict-collection --min-severity medium .github/workflows'|'exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --strict-collection --min-severity medium .github/workflows/dev-standards.yml .github/workflows/dev-standards-version-lag.yml .github/workflows/dev-standards-dependabot-alerts.yml'|'--offline --strict-collection --min-severity medium .github') ;;
   *) exit 99 ;;
 esac
 echo "$PRIVATE_DIAGNOSTIC"

@@ -106,3 +106,4 @@ $RECYCLE.BIN/
 
 /.local/
 /.standards/cache/
+/internal/engine/testdata/consumer-lint/node_modules/
