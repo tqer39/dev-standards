@@ -56,20 +56,54 @@ zizmor の成功だけでは判断できないので、ワークフローを追�
 `supply-chain` ジョブは、版を固定した betterleaks で作業ツリーの secret も検査する。
 過去の誤検知を拾わないよう、全履歴は対象にしない。
 
-ジョブは、検出したファイル、行、ルール ID だけをログに表示する。値は表示しない。
-このため、betterleaks の `--verbose` は使わない。
-betterleaks 1.10.1 の `--verbose` は検出した行を表示し、`--redact` はその検出の値だけを伏せる。
-同じ行に別の secret があると、その値はそのままログに残る。公開リポジトリの CI のログは、誰でも読める。
-ジョブは、報告のテンプレート（`--report-format template`）で場所だけを出力する。
-利用先が自分の CI やタスクで betterleaks を実行するときも、`--verbose` を付けない。
+ジョブは、成功・失敗の固定文だけを表示し、betterleaks とツール起動の標準出力・標準エラーを破棄する。
+検出結果のテンプレートでファイル名やルール ID だけに絞っても、それ自体に秘密情報が含まれうる。
+不正な正規表現の診断も値を含むため、`--redact` だけには頼らない。
+失敗時は検出と設定・起動エラーをログから区別できないが、非ゼロ終了は維持する。
+詳細は信頼できるローカル環境の非公開端末で調べ、出力を CI・Issue・PR・artifact に貼らない。
+利用先が自分の CI やタスクで実行する場合も同じ扱いにし、`--verbose` を付けない。
+公開ログの秘匿はこの検査コマンドの出力に限る。別のタスク・シェルの追跡出力・利用先が改変した
+ワークフローやツールからの漏出までは防げない。実際の secret を公開リポジトリに置かない。
+
+非公開端末で詳細を調べるときは、信頼した作業ツリーに対して
+`mise exec aqua:betterleaks/betterleaks@1.10.1 -- betterleaks dir --no-banner --redact --unsafe-auto-load-config --report-format json --report-path /非公開の保存先/report.json .`
+を実行する。保存先は先に権限を制限して作り、`umask 077` を設定する。
+JSON にはファイル名、ルール ID、行の内容が含まれうる。診断も秘密として扱い、調査後に報告ファイルを削除する。
 
 - 実際の secret を検出した場合は、除外せず、先に失効と差し替えを行う。
 - 文書の例やテストの固定値などの誤検知は、リポジトリのルートの `.betterleaks.toml` か、
   該当行の `betterleaks:allow` コメントで除外する。`.betterleaks.toml` があれば、ジョブはそれを読み込む。
 - `.betterleaks.toml` には、`[extend]` の `useDefault = true` を必ず書く。
   これがない設定は既定のルールを置き換えるので、除外だけを書くと何も検出しなくなる。
-- 除外は検査対象の PR 自身が追加できる。除外を追加・変更する PR では、対象が実際の secret でないことをレビューで確認する。
-  `useDefault = true` が残っていることも確認する。
+- 共通 CI は既存の除外を維持するため `--unsafe-auto-load-config` を使う。
+  `.betterleaks.toml` がなければ `.gitleaks.toml` も読みうる。
+  PR 自身が検出ルールを置き換えたり検出を除外したりできるので、CI の成功だけでマージしない。
+- 設定ファイル、`extend` で参照するファイル、`.betterleaksignore`、`.gitleaksignore`、`betterleaks:allow` と
+  `gitleaks:allow` コメント、検査ワークフローの変更は、必ず差分レビューの対象にする。
+  除外対象が実際の secret でないこと、`useDefault = true`、除外の範囲、追加ルールを確認する。
+  設定変更と secret の追加を同じ PR に入れて検出を回避する変更を受け入れない。
+  betterleaks 1.10.1 は `.betterleaksignore` を優先し、なければ `.gitleaksignore` を読む。
+  fingerprint の追加・変更・削除もレビューし、片方のファイルだけを保護しない。
+- 次の CODEOWNERS の例を利用先の `.github/CODEOWNERS` に既存設定を保持して追加する。
+  `@security-team` は実際のレビュー担当へ置き換え、ブランチ保護で code owner のレビューを必須にする。
+  行内除外は任意のファイルに書けるため、この例だけで全件を機械的に保護できるわけではない。
+  全差分で除外コメントも確認する。設定の所有者だけを自動判定する仕組みは今回追加しない。
+
+```text
+/.betterleaks.toml @security-team
+/.gitleaks.toml @security-team
+/.betterleaksignore @security-team
+/.gitleaksignore @security-team
+/.github/CODEOWNERS @security-team
+```
+
+参照先の設定も CODEOWNERS に追加する。生成 CI の変更は既存のレビュー手順で確認し、
+設定変更のない通常の版更新に、新しい code owner 承認ゲートを追加しない。
+mise の環境変数や設定ファイルの指定によっても検査を変えられるため、
+`mise.toml`、`.standards/mise.project.toml`、`.standards/state.json` も差分レビューで照合する。
+base の設定だけを使う方式では、同じ PR で必要になる
+正当な除外が効かず、既存利用先の更新を止めるため、今回はレビューを必須にする方式を採る。
+これは設定変更を技術的に拒否する仕組みではなく、ブランチ保護とレビューの運用が必要となる。
 
 `.betterleaks.toml` で文書の例を除外する場合は、次のように書く。
 

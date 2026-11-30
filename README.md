@@ -223,6 +223,9 @@ dev-standards verify
 [CI のキャッシュと処理時間](guidance/core/ci-speed.md)、
 [Renovate の更新のまとめ方](guidance/core/renovate-grouping.md)も、
 設定の照合では判定できないため `review_required` と報告します。
+Renovate の生成物除外については、別に `managed-files` のローカル設定検査を行います。
+設定がない場合や確認不能・不足は `warn`、必要なローカルのルールがあれば `pass` です。
+終了コードは変えず、実効設定の手動レビューは引き続き必要です。
 
 ## Python/uv の既存リポジトリへの適用
 
@@ -306,10 +309,20 @@ mise と依存の導入はその後になり、必須の lint・整形確認・�
 どちらも版を固定して `mise exec` で実行するため、利用先の `mise.toml` には追記しません。
 既存利用先には採用版の更新で届きます。作業ツリーに betterleaks の検出が残っていると、更新後の CI が失敗します。
 更新の前に、次のコマンドで確認してください。
-検出したファイル、行、ルール ID だけを表示します。`--verbose` は、同じ行にある別の secret を伏せずに表示するので使いません。
+成功・失敗の固定文だけを表示します。診断と場所情報にも値が入りうるため、出力を破棄し、非ゼロ終了を維持します。
+失敗の詳細は非公開のローカル端末で調べます。除外設定と行内除外の変更には、[差分レビュー](guidance/core/actions-security.md)が必要です。
 
 ```sh
-mise exec aqua:betterleaks/betterleaks@1.10.1 -- betterleaks dir --no-banner --redact --unsafe-auto-load-config --report-format template --report-template <(printf '%s' '{{range .}}{{toJSON .File}}:{{.StartLine}} {{.RuleID}}{{"\n"}}{{end}}') --report-path - .
+(
+scan_status=0
+mise exec aqua:betterleaks/betterleaks@1.10.1 -- betterleaks dir --no-banner --redact --unsafe-auto-load-config . >/dev/null 2>&1 || scan_status=$?
+if [ "$scan_status" -eq 0 ]; then
+  echo "Secret scan passed."
+else
+  echo "Secret scan failed (finding or scanner error); inspect locally in a private terminal."
+fi
+exit "$scan_status"
+)
 ```
 
 ## 依存の取り込みと lockfile の検査

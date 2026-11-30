@@ -115,8 +115,8 @@ func TestSupplyChainJobGatesRequiredJobInEveryProfile(t *testing.T) {
 			if audit != "mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium "+mainWorkflowPath+" "+versionLagWorkflowPath {
 				t.Fatalf("audit must be pinned and limited to generated workflows: %s", audit)
 			}
-			if !strings.HasPrefix(secrets, "mise exec aqua:betterleaks/betterleaks@1.10.1 -- betterleaks dir --no-banner --redact --unsafe-auto-load-config ") || !strings.HasSuffix(secrets, " --report-path - .") {
-				t.Fatalf("secret scan must be pinned, redacted, and limited to the working tree: %s", secrets)
+			if !strings.Contains(secrets, "mise exec aqua:betterleaks/betterleaks@1.10.1 -- betterleaks dir --no-banner --redact --unsafe-auto-load-config . >/dev/null 2>&1") {
+				t.Fatalf("secret scan must suppress all scanner output: %s", secrets)
 			}
 			if strings.Contains(secrets, "--verbose") {
 				t.Fatalf("verbose output prints the other secrets on a reported line: %s", secrets)
@@ -125,9 +125,8 @@ func TestSupplyChainJobGatesRequiredJobInEveryProfile(t *testing.T) {
 	}
 }
 
-// betterleaks 1.10.1 redacts only the reported secret in its verbose output, so
-// a second secret on the same line reached the public CI log. The step must
-// still fail and name the place, without printing either value.
+// betterleaks 1.10.1 の verbose は同じ行の別の値を公開ログに残してしまう。
+// 値・ファイル名・ルール ID・診断を出力せず、検出時の失敗は維持する。
 func TestSecretScanStepNeverPrintsSecretValues(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("generated steps run on GitHub-hosted Linux")
@@ -158,13 +157,188 @@ func TestSecretScanStepNeverPrintsSecretValues(t *testing.T) {
 	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
 		t.Fatalf("scan must fail on a finding: %v", err)
 	}
-	if strings.Count(output, "\"fixture.txt\":1 github-pat\n") != 2 {
-		t.Fatal("scan must report the file, line, and rule of both findings")
+	if output != "Secret scan failed (finding or scanner error); inspect locally in a private terminal.\n" {
+		t.Fatal("scan must emit only the fixed failure message")
 	}
 	for _, value := range values {
 		if strings.Contains(output, value) {
 			t.Fatal("scan printed a secret value")
 		}
+	}
+}
+
+// 入力値がメタデータや診断に回る経路も、同じ生成ステップで遮断する。
+func TestSecretScanSuppressesMetadataAndDiagnostics(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("generated steps run on GitHub-hosted Linux")
+	}
+	if _, err := exec.LookPath("mise"); err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal("CI must run the secret scan step")
+		}
+		t.Skip("mise is not installed")
+	}
+	var scan string
+	for _, step := range parseSupplyChain(t, componentWorkflow(defaultManifest(), "")).Jobs["supply-chain"].Steps {
+		if step.Name == "Scan the working tree for secrets" {
+			scan = step.Run
+		}
+	}
+	value := "ghp_" + fmt.Sprintf("%x", sha256.Sum256([]byte("INVALID METADATA FIXTURE")))[:36]
+	for _, tc := range []struct {
+		name, filename, config string
+		clean                  bool
+	}{
+		{"filename", value + ".txt", "", false},
+		{"rule-id", "fixture.txt", "[extend]\nuseDefault = true\n[[rules]]\nid = '" + value + "'\nregex = 'ghp_[a-f0-9]{36}'\n", false},
+		{"regex-error", "fixture.txt", "[[rules]]\nid = 'invalid'\nregex = '(" + value + "'\n", false},
+		{"config-error", "fixture.txt", "invalid = [ '" + value + "'\n", false},
+		{"clean", "clean.txt", "", true},
+		{"existing-exclusion", "fixture.txt", "[extend]\nuseDefault = true\n[[allowlists]]\npaths = ['fixture[.]txt']\n", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			content := "token=" + value + "\n"
+			if tc.name == "clean" {
+				content = "clean\n"
+			}
+			write(t, dir, tc.filename, content)
+			if tc.config != "" {
+				write(t, dir, ".betterleaks.toml", tc.config)
+			}
+			// 対照では実際に値がメタデータ・診断へ到達したことだけを確認し、出力は表示しない。
+			control := `mise exec aqua:betterleaks/betterleaks@1.10.1 -- betterleaks dir --no-banner --redact --unsafe-auto-load-config --report-format template --report-template <(printf '%s' '{{range .}}{{.File}} {{.RuleID}}{{end}}') --report-path - .`
+			raw, controlErr := runWorkflowStep(t, dir, control, nil)
+			if (controlErr == nil) != tc.clean {
+				t.Fatal("control scanner did not reach the expected outcome")
+			}
+			if (tc.name == "filename" || tc.name == "rule-id" || tc.name == "regex-error") && !strings.Contains(raw, value) {
+				t.Fatal("control did not exercise the leaking metadata or diagnostic path")
+			}
+			output, err := runWorkflowStep(t, dir, scan, nil)
+			want := "Secret scan failed (finding or scanner error); inspect locally in a private terminal.\n"
+			if tc.clean {
+				want = "Secret scan passed.\n"
+			}
+			if (err == nil) != tc.clean || output != want || strings.Contains(output, value) {
+				t.Fatalf("unexpected scan status or non-fixed output: success=%v", err == nil)
+			}
+		})
+	}
+}
+
+func TestSecretScanPreservesToolStartupFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("generated steps run on GitHub-hosted Linux")
+	}
+	dir := t.TempDir()
+	tool := filepath.Join(dir, "failing-tool")
+	if err := os.WriteFile(tool, []byte("#!/bin/sh\nprintf 'PRIVATE_STARTUP_DETAIL'\nprintf 'PRIVATE_STARTUP_DETAIL' >&2\nexit 23\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var scan string
+	for _, step := range parseSupplyChain(t, componentWorkflow(defaultManifest(), "")).Jobs["supply-chain"].Steps {
+		if step.Name == "Scan the working tree for secrets" {
+			scan = strings.Replace(step.Run, "mise exec", fmt.Sprintf("%q exec", tool), 1)
+		}
+	}
+	output, err := runWorkflowStep(t, dir, scan, nil)
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 23 || output != "Secret scan failed (finding or scanner error); inspect locally in a private terminal.\n" {
+		t.Fatal("startup failure changed exit status or leaked output")
+	}
+}
+
+// 優先される ignore ファイルだけの変更で検出が消える経路を、実バイナリで固定する。
+func TestSecretIgnoreFilePriorityAndFingerprintSuppression(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("generated steps run on GitHub-hosted Linux")
+	}
+	if _, err := exec.LookPath("mise"); err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal("CI must run the secret scan step")
+		}
+		t.Skip("mise is not installed")
+	}
+	var scan string
+	for _, step := range parseSupplyChain(t, componentWorkflow(defaultManifest(), "")).Jobs["supply-chain"].Steps {
+		if step.Name == "Scan the working tree for secrets" {
+			scan = step.Run
+		}
+	}
+	dir := t.TempDir()
+	var fixture strings.Builder
+	for _, seed := range []string{"A", "B"} {
+		value := "ghp_" + fmt.Sprintf("%x", sha256.Sum256([]byte("INVALID IGNORE FIXTURE "+seed)))[:36]
+		fmt.Fprintf(&fixture, "token=%s\n", value)
+	}
+	write(t, dir, "fixture.txt", fixture.String())
+	// 場所の確認は非公開の JSON に限定し、fingerprint 取得後すぐに削除する。
+	report := filepath.Join(t.TempDir(), "report.json")
+	if err := os.WriteFile(report, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, scanErr := runWorkflowStep(t, dir, "umask 077\nmise exec aqua:betterleaks/betterleaks@1.10.1 -- betterleaks dir --no-banner --redact --unsafe-auto-load-config --report-format json --report-path \"$PRIVATE_REPORT\" .", []string{"PRIVATE_REPORT=" + report})
+	var exit *exec.ExitError
+	if !errors.As(scanErr, &exit) || exit.ExitCode() != 1 {
+		t.Fatal("control scanner did not detect the fixture")
+	}
+	info, err := os.Stat(report)
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatal("private report permissions changed")
+	}
+	data, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal("private report could not be read")
+	}
+	if err := os.Remove(report); err != nil {
+		t.Fatal("private report could not be removed")
+	}
+	var findings []struct{ Fingerprint string }
+	if json.Unmarshal(data, &findings) != nil || len(findings) != 2 {
+		t.Fatal("control report lacks the expected findings")
+	}
+	var fingerprints []string
+	for _, finding := range findings {
+		if finding.Fingerprint == "" {
+			t.Fatal("control report lacks a fingerprint")
+		}
+		fingerprints = append(fingerprints, finding.Fingerprint)
+	}
+	ignored := strings.Join(fingerprints, "\n") + "\n"
+	for _, tc := range []struct {
+		name   string
+		files  map[string]string
+		ignore bool
+	}{
+		{"none", nil, false},
+		{"legacy", map[string]string{".gitleaksignore": ignored}, true},
+		{"modern", map[string]string{".betterleaksignore": ignored}, true},
+		{"legacy-partial", map[string]string{".gitleaksignore": fingerprints[0] + "\n"}, false},
+		{"modern-partial", map[string]string{".betterleaksignore": fingerprints[0] + "\n"}, false},
+		{"modern-empty-wins", map[string]string{".betterleaksignore": "\n", ".gitleaksignore": ignored}, false},
+		{"modern-fingerprints-win", map[string]string{".betterleaksignore": ignored, ".gitleaksignore": "\n"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, name := range []string{".betterleaksignore", ".gitleaksignore"} {
+				if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
+					t.Fatal("ignore fixture could not be reset")
+				}
+			}
+			for name, content := range tc.files {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+					t.Fatal("ignore fixture could not be written")
+				}
+			}
+			output, err := runWorkflowStep(t, dir, scan, nil)
+			if tc.ignore {
+				if err != nil || output != "Secret scan passed.\n" {
+					t.Fatal("fingerprints did not suppress the findings")
+				}
+			} else if !errors.As(err, &exit) || exit.ExitCode() != 1 || output != "Secret scan failed (finding or scanner error); inspect locally in a private terminal.\n" {
+				t.Fatal("scan did not retain the findings or fixed output")
+			}
+		})
 	}
 }
 

@@ -88,3 +88,13 @@ func TestSecretExclusionExampleKeepsDefaultRules(t *testing.T) {
 		t.Fatalf("exclusion example disables the default rules: %+v", config)
 	}
 }
+
+// 優先名と互換名のどちらも、レビュー対象の説明と所有者の例に配布する。
+func TestSecretIgnoreFilesAreCoveredByReviewGuidance(t *testing.T) {
+	rules := read(t, adoptWithAutomation(t).Root, ".standards/rules.md")
+	for _, name := range []string{".betterleaksignore", ".gitleaksignore"} {
+		if !strings.Contains(rules, "`"+name+"`") || !strings.Contains(rules, "/"+name+" @security-team") {
+			t.Fatalf("ignore file lacks review guidance or ownership example: %s", name)
+		}
+	}
+}

@@ -140,7 +140,7 @@ func TestAdoptReapplyOffline(t *testing.T) {
 	for _, rule := range []string{"CORE-ACTIONS-SECURITY", "CORE-CI-SPEED", "CORE-RENOVATE-GROUPING", "PROCESS-PROJECT-TRACKING", "PROCESS-AI-DISCLOSURE", "PROCESS-JAPANESE-WRITING", "PROCESS-WORKTREE", "CORE-TYPESCRIPT-TSRS", "CORE-DEPENDABOT-ALERTS"} {
 		matched := 0
 		for _, r := range report.Results {
-			if r.Rule != rule {
+			if r.Rule != rule || r.Check == "managed-files" {
 				continue
 			}
 			matched++
