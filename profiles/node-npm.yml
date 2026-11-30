@@ -2,6 +2,6 @@
   "schemaVersion": 1,
   "id": "node-npm",
   "rules": [],
-  "platforms": ["macos", "linux", "windows"],
+  "platforms": ["macos", "linux"],
   "tools": {"node": "24.21.0"}
 }

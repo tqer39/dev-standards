@@ -2,6 +2,6 @@
   "schemaVersion": 1,
   "id": "python-uv",
   "rules": [],
-  "platforms": ["macos", "linux", "windows"],
+  "platforms": ["macos", "linux"],
   "tools": {"python": "3.13.18", "uv": "0.11.32"}
 }

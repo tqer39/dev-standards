@@ -23,8 +23,7 @@
   ],
   "platforms": [
     "macos",
-    "linux",
-    "windows"
+    "linux"
   ],
   "tools": {}
 }

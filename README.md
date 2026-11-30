@@ -9,7 +9,11 @@
 
 Go はリポジトリのルートに module が１つある構成、Python/uv と Node.js/npm はルートまたは
 指定ディレクトリにパッケージが１つある構成に対応します。
-macOS、Linux、Windows で同じ CLI と mise タスクを使用します。
+macOS と Linux をサポートします。Windows は当面サポートしません。
+`platforms` に `windows` を書いてもよいですが、dev-standards は Windows での動作を確かめていません。
+新規の `adopt` と `onboard` は `platforms` の既定を `macos` と `linux` にします。
+Swift companion を含む場合は、従来どおり `macos` だけに限定します。
+既存利用先の宣言は変更せず、`windows` を宣言していても、それだけで `check` は失敗しません。
 
 - EditorConfig の配置と固有設定の保持
 - gitignore.io API から取得済みの入力を保存した、オフラインでの `.gitignore` 再生成
@@ -139,7 +143,7 @@ mise run check
 
 `mise run check` は、Go の静的解析、Markdown lint、整形確認、テスト、
 CLI のビルドを実行します。テストには実際の CLI と mise を使う受け入れテストも含まれます。
-Windows では保守検証のビルドを繰り返すため、通常テストの上限は20分、CI ジョブの上限は30分です。
+通常テストの上限は20分、CI ジョブの上限は30分です。
 
 ```sh
 mise run test:race
@@ -157,7 +161,8 @@ CI ではどちらも PR と `main` への push で実行します。
 複製したリポジトリで検証一式を再実行するため時間がかかります。
 `-short` の指定時はこのテストだけを省略するため、`mise run test:race` では実行しません。
 CI では他のテストを `GOFLAGS=-short` で実行し、このテストは別のジョブで並列に実行します。
-このテストは PR では Ubuntu、`main` への push では全 OS で実行します。
+このテストは PR では Ubuntu、`main` への push では Ubuntu と macOS で実行します。
+本体 CI の通常検査も Ubuntu と macOS で実行し、`workflow-result` は Windows のジョブを待ちません。
 
 ビルドした CLI は `bin/` にあります。
 Windows の実行ファイル名は `dev-standards.exe`、他の OS では `dev-standards` です。
@@ -250,7 +255,8 @@ dev-standards verify
 対応する共通タスクの依存として実行し、共通検査は維持します。
 既存の運用タスクと Git hooks は保持します。
 Python と uv の固定値はロックへ保存し、検証でロックファイルを暗黙に更新しません。
-macOS、Linux、Windows で同じタスクを生成しますが、固有タスクの OS 対応は別途必要です。
+macOS と Linux で同じタスクを生成しますが、固有タスクの OS 対応は別途必要です。
+Windows 向けのタスク定義も保持しますが、動作は未検証です。
 
 ## Node.js/npm の既存リポジトリへの適用
 
