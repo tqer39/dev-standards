@@ -137,6 +137,12 @@ func TestDistributedRulesPassTextlint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 子プロセスが読む入力も Go 側で開き、設定・辞書・固定依存の変更でキャッシュを無効にする。
+	for _, path := range []string{".textlintrc.json", "dict/prh-tts-partner.yml", "package.json", "package-lock.json"} {
+		if _, err := os.ReadFile(filepath.Join(base, path)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	cli := filepath.Join(base, "node_modules/textlint/bin/textlint.js")
 	if _, err := os.Stat(cli); err != nil {
 		t.Fatal("mise run bootstrap で textlint の検証依存を導入してください")

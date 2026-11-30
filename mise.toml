@@ -16,7 +16,7 @@ run = "go mod download"
 
 [tasks."bootstrap:textlint"]
 run = ["npm ci --ignore-scripts --prefix internal/engine/testdata/consumer-lint", "node -e \"require('node:fs').writeFileSync('internal/engine/testdata/consumer-lint/node_modules/.dev-standards-ready', '')\""]
-sources = ["internal/engine/testdata/consumer-lint/package.json", "internal/engine/testdata/consumer-lint/package-lock.json"]
+sources = ["internal/engine/testdata/consumer-lint/package.json", "internal/engine/testdata/consumer-lint/package-lock.json", "internal/engine/testdata/consumer-lint/.npmrc"]
 outputs = ["internal/engine/testdata/consumer-lint/node_modules/textlint/bin/textlint.js", "internal/engine/testdata/consumer-lint/node_modules/.dev-standards-ready"]
 
 [tasks.lint]
