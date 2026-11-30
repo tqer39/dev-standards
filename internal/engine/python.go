@@ -178,6 +178,11 @@ run = """{% set lock = read_json(path='.standards/lock.json') %}{% if lock.versi
 
 func componentWorkflow(m Manifest, project string) string {
 	workflow := strings.ReplaceAll(projectWorkflow, "STANDARDS_VERSION", bundle.Version)
+	if m.CI.NodePreflight != "" {
+		// 利用先の事前検査がキャッシュを禁止していても、版更新で制限を緩和しない。
+		workflow = strings.Replace(workflow, supplyChainCacheRestore, "", 1)
+		workflow = strings.Replace(workflow, supplyChainCacheSave, "", 1)
+	}
 	if len(m.CI.PushBranches) > 0 {
 		branches := make([]string, len(m.CI.PushBranches))
 		for i, branch := range m.CI.PushBranches {

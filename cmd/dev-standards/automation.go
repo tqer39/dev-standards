@@ -41,7 +41,17 @@ func automationCommand(command string, args []string, out, errOut io.Writer) err
 	if err != nil {
 		return err
 	}
-	if command == "finish" || command == "session-verify" {
+	if command == "runtime-check" {
+		return automation.CheckRuntime(root)
+	}
+	if command == "install-runtime" {
+		binary, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		return automation.InstallLockedRuntime(root, binary)
+	}
+	if command == "finish" || command == "session-verify" || command == "feedback" {
 		if handled, err := forwardRuntime(root, command, args, out, errOut); handled || err != nil {
 			return err
 		}

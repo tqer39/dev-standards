@@ -43,7 +43,18 @@ run = "go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./..."
 
 [tasks."security:actions"]
 # self-repository（Low）はリポジトリ内の setup アクションの参照で、意図した構成なので medium 以上を見る。
-run = "zizmor --offline --min-severity medium .github"
+# 診断のソース行には別の値も入りうるため、公開ログは固定文に限る。
+shell = "bash -c"
+run = """
+audit_status=0
+zizmor --offline --min-severity medium .github >/dev/null 2>&1 || audit_status=$?
+case "$audit_status" in
+  0) echo 'Workflow audit passed.' ;;
+  13|14) echo 'Workflow audit found medium or high findings; inspect locally in a private terminal.' ;;
+  *) echo 'Workflow audit failed (scanner error); inspect locally in a private terminal.' ;;
+esac
+exit "$audit_status"
+"""
 
 [tasks."security:secrets"]
 # 過去の誤検知を拾わないよう、全履歴ではなく作業ツリーを検査する。

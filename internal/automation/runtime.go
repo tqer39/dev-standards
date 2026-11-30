@@ -16,12 +16,64 @@ import (
 	"time"
 	"unicode/utf8"
 
+	bundle "github.com/tqer39/dev-standards"
 	"github.com/tqer39/dev-standards/internal/engine"
 )
 
 type runtimeIdentity struct {
 	Version string
 	Bundle  string
+}
+
+// 起動口が採用版と異なっても、共有実行環境へ正しく転送できれば利用できる。
+func CheckRuntime(repo string) error {
+	tree, err := engine.Open(repo)
+	if err != nil {
+		return err
+	}
+	defer tree.Close()
+	locked, err := tree.AppliedStandard()
+	if err != nil {
+		return err
+	}
+	if locked == nil {
+		return fmt.Errorf("採用版のロックがありません")
+	}
+	if locked.Version == bundle.Version && locked.Bundle == bundle.Digest() {
+		return nil
+	}
+	binary, err := MatchingRuntime(repo)
+	if err != nil {
+		return err
+	}
+	if binary == "" {
+		return fmt.Errorf("採用版の CLI がありません。mise run standards:cache-install を実行してください")
+	}
+	return nil
+}
+
+// 配置だけを行い、宣言・計画・管理ファイルは変更しない。
+func InstallLockedRuntime(repo, binary string) error {
+	tree, err := engine.Open(repo)
+	if err != nil {
+		return err
+	}
+	locked, err := tree.AppliedStandard()
+	tree.Close()
+	if err != nil {
+		return err
+	}
+	if locked == nil {
+		return fmt.Errorf("採用版のロックがありません")
+	}
+	actual, err := inspectRuntime(context.Background(), Exec{}, binary)
+	if err != nil {
+		return err
+	}
+	if actual.Version != locked.Version || actual.Bundle != locked.Bundle {
+		return fmt.Errorf("配置する CLI の版・バンドルがロックと一致しません")
+	}
+	return InstallRuntime(repo, binary, "")
 }
 
 func executableName() string {

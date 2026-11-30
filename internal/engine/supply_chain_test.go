@@ -18,6 +18,7 @@ import (
 const mainWorkflowPath = ".github/workflows/dev-standards.yml"
 
 type supplyChainStep struct {
+	ID   string            `yaml:"id"`
 	Name string            `yaml:"name"`
 	Uses string            `yaml:"uses"`
 	Run  string            `yaml:"run"`
@@ -112,7 +113,7 @@ func TestSupplyChainJobGatesRequiredJobInEveryProfile(t *testing.T) {
 					}
 				}
 			}
-			if audit != "mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium "+mainWorkflowPath+" "+versionLagWorkflowPath {
+			if !strings.Contains(audit, "mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium "+mainWorkflowPath+" "+versionLagWorkflowPath+" >/dev/null 2>&1") {
 				t.Fatalf("audit must be pinned and limited to generated workflows: %s", audit)
 			}
 			if !strings.Contains(secrets, "mise exec aqua:betterleaks/betterleaks@1.10.1 -- betterleaks dir --no-banner --redact --unsafe-auto-load-config . >/dev/null 2>&1") {
