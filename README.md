@@ -112,8 +112,9 @@ Dependabot アラートを open のまま残さないための[共通ルール](
 修正版が検知より後に公開された場合は、脆弱性を直した最初の版（アラートの `first_patched_version`）の公開日から数えます。
 消化は、修正版への更新、使っていない依存の削除、理由を書いた dismiss の順に試します。
 「あとで直す」ための dismiss はせず、もう使っていないリポジトリはアーカイブします。
-待機期間の例外を入れてよい条件（critical と high で、待つと期限を越える場合だけ）はこのルールで決め、
-設定名と手順は `CORE-DEPENDENCY-INTAKE` に従います。
+待機期間の例外は、重大度によらず、待つと期限を越える場合だけ該当パッケージに認めます。
+medium と low の 30 日を超える待機期間にも適用し、消化の期限自体は延長しません。
+この条件はこのルールで決め、設定名と手順は `CORE-DEPENDENCY-INTAKE` に従います。
 自律保守または rulesync の共通入口を導入した利用先へ `.standards/rules.md` として届きます。
 `check` はネットワークと認証を使わないので、アラートを判定せず `review_required` と報告します。
 既存利用先への配布には採用版の更新計画と適用が必要です。
@@ -305,8 +306,8 @@ mise と依存の導入はその後になり、必須の lint・整形確認・�
 自律保守の CI には `supply-chain` ジョブがあり、ツールと依存の導入より前に次の検査を実行します。
 必須チェックのジョブ（`workflow-result` または `standards-check`）はこのジョブの成功を待ちます。
 
-- zizmor: dev-standards が生成する `dev-standards.yml` と `dev-standards-version-lag.yml` を検査します。
-  この２本は指摘でも必須チェックを失敗にします。別に `.github/workflows` 全体も検査し、
+- zizmor: dev-standards が生成する `dev-standards.yml`、`dev-standards-version-lag.yml`、
+  `dev-standards-dependabot-alerts.yml` を検査し、指摘でも必須チェックを失敗にします。別に `.github/workflows` 全体も検査し、
   既存の指摘は警告にします。起動・検査エラーは失敗です。
   両方の監査とも生の診断を破棄し、固定文だけを表示します。診断にはソースの行や値が含まれるため、
   詳細は信頼できるローカル環境の非公開端末で確認してください。
@@ -403,6 +404,13 @@ ci:
 secret は不要で、PR は作成しません。
 タグ付けも定期保守が行うので、保守全体の停止はこの検知では分かりません。
 詳細は [自律保守](docs/autonomous-maintenance.md#更新の遅れの検知) を参照してください。
+
+自律保守の利用先には、Dependabot アラートの期限超過を毎日確認する
+`.github/workflows/dev-standards-dependabot-alerts.yml` も生成します。
+secret は不要で、`contents: read` と `vulnerability-alerts: read` だけを使います。
+期限超過や取得・判定の失敗は独立したジョブの失敗で知らせ、Issue は作成しません。
+major 更新を延期したアラートも、Issue の理由と予定の再確認を求めます。
+公開日の取得元、判定できない場合の扱いは [Dependabot の共通ルール](guidance/core/dependabot-alerts.md#配布と検証の範囲)を参照してください。
 
 ## Go/Swift パッケージを併設する Node.js/npm リポジトリ
 

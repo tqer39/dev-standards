@@ -63,7 +63,7 @@ func (t *Tree) renovateResult(component string) Result {
 	}
 	// glob、正規表現、プリセット、条件付きルールを Renovate と別実装で推測しない。
 	// 末尾の無条件・完全一致ルールだけを証拠とする。判定不能でも必須 CI は止めない。
-	targets := []string{"mise.toml", mainGeneratedWorkflow, versionLagWorkflowPath, ".standards/mise.project.toml"}
+	targets := []string{"mise.toml", mainGeneratedWorkflow, versionLagWorkflowPath, dependabotWorkflowPath, ".standards/mise.project.toml"}
 	protected := make([]bool, len(targets))
 	for _, raw := range rules {
 		rule, ok := raw.(map[string]any)
@@ -80,7 +80,7 @@ func (t *Tree) renovateResult(component string) Result {
 		for _, file := range files {
 			name, ok := file.(string)
 			// 別名・別ファイルも lockFiles や matcher の正規化を経て保護対象に一致しうる。
-			// 対応する4パス以外を非干渉と推測せず、後続の保護ルールでのみ確認し直す。
+			// 対応するパス以外を非干渉と推測せず、後続の保護ルールでのみ確認し直す。
 			supported := false
 			for _, target := range targets {
 				supported = supported || name == target
@@ -100,7 +100,7 @@ func (t *Tree) renovateResult(component string) Result {
 					continue
 				}
 				key := "enabled"
-				if i == 3 {
+				if target == ".standards/mise.project.toml" {
 					key = "automerge"
 				}
 				if value, exists := rule[key]; exists {

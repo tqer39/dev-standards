@@ -112,6 +112,7 @@ func TestGeneratedWorkflowsPassRealZizmorAndWarnOnUnsafeProjectWorkflow(t *testi
 		dir := t.TempDir()
 		write(t, dir, mainWorkflowPath, componentWorkflow(m, ""))
 		write(t, dir, versionLagWorkflowPath, versionLagWorkflowFor(m))
+		write(t, dir, dependabotWorkflowPath, dependabotWorkflowFor(m))
 		var generated, all string
 		for _, step := range parseSupplyChain(t, componentWorkflow(m, "")).Jobs["supply-chain"].Steps {
 			if step.Name == "Audit generated workflows" {

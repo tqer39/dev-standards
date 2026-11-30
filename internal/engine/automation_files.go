@@ -10,8 +10,8 @@ import (
 )
 
 // automationPaths is the delivery set of the default codexcli target.
-var automationPaths = []string{"AGENTS.md", codexHooksPath, ".standards/rules.md", ".github/workflows/dev-standards.yml", versionLagWorkflowPath}
-var automationInputs = []string{"AGENTS.md", codexHooksPath, ".standards/agents.local.md", ".standards/hooks.local.json", claudeInstructionsSource, claudeSettingsSource, ".standards/rules.md", ".github/workflows/dev-standards.yml", versionLagWorkflowPath, rulesyncEntryPath}
+var automationPaths = []string{"AGENTS.md", codexHooksPath, ".standards/rules.md", ".github/workflows/dev-standards.yml", versionLagWorkflowPath, dependabotWorkflowPath}
+var automationInputs = []string{"AGENTS.md", codexHooksPath, ".standards/agents.local.md", ".standards/hooks.local.json", claudeInstructionsSource, claudeSettingsSource, ".standards/rules.md", ".github/workflows/dev-standards.yml", versionLagWorkflowPath, dependabotWorkflowPath, rulesyncEntryPath}
 
 const (
 	codexHooksPath           = ".codex/hooks.json"
@@ -78,7 +78,7 @@ func automationPathsFor(m Manifest) []string {
 	if claude {
 		paths = append(paths, claudeSettingsPath)
 	}
-	return append(paths, ".standards/rules.md", ".github/workflows/dev-standards.yml", versionLagWorkflowPath)
+	return append(paths, ".standards/rules.md", ".github/workflows/dev-standards.yml", versionLagWorkflowPath, dependabotWorkflowPath)
 }
 
 // instructionFile composes a managed instruction file from the content it had
@@ -232,7 +232,7 @@ func (t *Tree) automationFiles(p *Plan, desired map[string]Snapshot, m Manifest)
 	if err := t.appendRuleGuidance(desired); err != nil {
 		return err
 	}
-	for _, workflow := range []string{".github/workflows/dev-standards.yml", versionLagWorkflowPath} {
+	for _, workflow := range []string{".github/workflows/dev-standards.yml", versionLagWorkflowPath, dependabotWorkflowPath} {
 		if p.Inputs[workflow].Exists {
 			if _, owned := previous.Files[workflow]; !owned {
 				return fmt.Errorf("existing %s needs ownership resolution", workflow)
@@ -241,6 +241,7 @@ func (t *Tree) automationFiles(p *Plan, desired map[string]Snapshot, m Manifest)
 	}
 	desired[".github/workflows/dev-standards.yml"] = file(componentWorkflow(m, p.Inputs[".standards/tasks.project.toml"].Content))
 	desired[versionLagWorkflowPath] = file(versionLagWorkflowFor(m))
+	desired[dependabotWorkflowPath] = file(dependabotWorkflowFor(m))
 	return nil
 }
 func (t *Tree) appendRuleGuidance(desired map[string]Snapshot) error {
@@ -464,7 +465,7 @@ jobs:
           from pathlib import Path
           state = json.loads(Path('.standards/state.json').read_bytes())
           lock = json.loads(Path('.standards/lock.json').read_bytes())
-          required = {'.editorconfig', '.gitignore', '.gitattributes', 'mise.toml', '.standards/tasks.standards.toml', 'AGENTS.md', '.codex/hooks.json', '.standards/rules.md', '.github/workflows/dev-standards.yml', '` + versionLagWorkflowPath + `'}
+          required = {'.editorconfig', '.gitignore', '.gitattributes', 'mise.toml', '.standards/tasks.standards.toml', 'AGENTS.md', '.codex/hooks.json', '.standards/rules.md', '.github/workflows/dev-standards.yml', '` + versionLagWorkflowPath + `', '` + dependabotWorkflowPath + `'}
           assert state['schemaVersion'] == 1
           assert state['bundleSha256'] == lock['bundleSha256']
           assert set(state['files']) == required
@@ -504,7 +505,7 @@ const supplyChainJob = `  supply-chain:
 ` + supplyChainCacheRestore + `      - name: Audit generated workflows
         run: |
           audit_status=0
-          mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows/dev-standards.yml ` + versionLagWorkflowPath + ` >/dev/null 2>&1 || audit_status=$?
+          mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows/dev-standards.yml ` + versionLagWorkflowPath + ` ` + dependabotWorkflowPath + ` >/dev/null 2>&1 || audit_status=$?
           case "$audit_status" in
             0) echo 'Generated workflow audit passed.' ;;
             13|14) echo 'Generated workflow audit found medium or high findings; inspect locally in a private terminal.' ;;

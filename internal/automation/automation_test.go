@@ -894,7 +894,7 @@ func TestProjectGuardAllowsVersionLagWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := guardProject(dir, []string{".github/workflows/dev-standards-version-lag.yml"}, Default(Entry{}), cfg); err != nil {
+	if err := guardProject(dir, []string{".github/workflows/dev-standards-version-lag.yml", ".github/workflows/dev-standards-dependabot-alerts.yml"}, Default(Entry{}), cfg); err != nil {
 		t.Fatalf("rollout would stop on the managed workflow: %v", err)
 	}
 	// A missing file would be rejected by the budget check before the allowlist.
