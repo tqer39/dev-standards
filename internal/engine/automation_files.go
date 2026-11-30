@@ -502,16 +502,24 @@ const supplyChainJob = `  supply-chain:
           cache: false
           mise_dir: ${{ runner.temp }}/dev-standards-supply-chain
 ` + supplyChainCacheRestore + `      - name: Audit generated workflows
-        run: mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows/dev-standards.yml ` + versionLagWorkflowPath + `
+        run: |
+          audit_status=0
+          mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows/dev-standards.yml ` + versionLagWorkflowPath + ` >/dev/null 2>&1 || audit_status=$?
+          case "$audit_status" in
+            0) echo 'Generated workflow audit passed.' ;;
+            13|14) echo 'Generated workflow audit found medium or high findings; inspect locally in a private terminal.' ;;
+            *) echo 'Generated workflow audit failed (scanner error); inspect locally in a private terminal.' ;;
+          esac
+          exit "$audit_status"
       - name: Audit all workflows (warning)
         if: ${{ !cancelled() }}
         run: |
           audit_status=0
-          mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows || audit_status=$?
+          mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows >/dev/null 2>&1 || audit_status=$?
           case "$audit_status" in
-            0) ;;
-            13|14) echo '::warning::Workflow audit found medium or high findings; review the zizmor output.' ;;
-            *) exit "$audit_status" ;;
+            0) echo 'Workflow audit passed.' ;;
+            13|14) echo '::warning::Workflow audit found medium or high findings; inspect locally in a private terminal.' ;;
+            *) echo 'Workflow audit failed (scanner error); inspect locally in a private terminal.'; exit "$audit_status" ;;
           esac
       - name: Scan the working tree for secrets
         if: ${{ !cancelled() }}

@@ -302,6 +302,8 @@ mise と依存の導入はその後になり、必須の lint・整形確認・�
 - zizmor: dev-standards が生成する `dev-standards.yml` と `dev-standards-version-lag.yml` を検査します。
   この２本は指摘でも必須チェックを失敗にします。別に `.github/workflows` 全体も検査し、
   既存の指摘は警告にします。起動・検査エラーは失敗です。
+  両方の監査とも生の診断を破棄し、固定文だけを表示します。診断にはソースの行や値が含まれるため、
+  詳細は信頼できるローカル環境の非公開端末で確認してください。
   既に全体検査を必須にしている利用先は、その検査を維持します。[共通ルール](guidance/core/actions-security.md)も参照してください。
 - betterleaks: 作業ツリーの secret を検査します。全履歴は対象にしません。
   誤検知は、利用先のルートの `.betterleaks.toml` か、該当行の `betterleaks:allow` コメントで除外します。

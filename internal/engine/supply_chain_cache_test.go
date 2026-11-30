@@ -125,7 +125,7 @@ func TestGeneratedWorkflowsPassRealZizmorAndWarnOnUnsafeProjectWorkflow(t *testi
 			t.Fatalf("%s 生成物の監査: %v %s", profile, err, out)
 		}
 		write(t, dir, ".github/workflows/ci.yml", "name: Unsafe\non: pull_request\npermissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo '${{ github.event.pull_request.title }}'\n")
-		if out, err := runWorkflowStep(t, dir, all, nil); err != nil || !strings.Contains(out, "::warning::") || !strings.Contains(out, "template-injection") {
+		if out, err := runWorkflowStep(t, dir, all, nil); err != nil || out != "::warning::Workflow audit found medium or high findings; inspect locally in a private terminal.\n" {
 			t.Fatalf("%s 手書きの危険なワークフローを警告しない: %v %s", profile, err, out)
 		}
 	}

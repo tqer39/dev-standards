@@ -5,6 +5,7 @@ GitHub Actions を使うリポジトリでは、すべてのワークフロー�
 対策は、`zizmor` の判定項目と、人が確認する項目に分かれる。
 
 <!-- cspell:words artipacked zizmor betterleaks -->
+<!-- cspell:words zizmorcore -->
 
 ## zizmor が判定する項目
 
@@ -27,6 +28,40 @@ GitHub Actions を使うリポジトリでは、すべてのワークフロー�
 ツールの起動・検査エラーは失敗にする。
 生成する `dev-standards.yml` と `dev-standards-version-lag.yml` は別に検査し、従来どおり指摘でも失敗にする。
 
+両方の監査は zizmor と起動コマンドの標準出力・標準エラーを破棄し、結果の固定文だけを表示する。
+生の診断はソースの行を含み、同じ行にある別の値も公開ログに再掲しうる。
+ファイル名や診断のメタデータにも値が入り得るため、それらも転記しない。
+全体監査の指摘は固定の warning、起動・監査エラーは固定文と非ゼロ終了で通知する。
+生成物２本は指摘でも非ゼロ終了を維持する。詳細は信頼できるローカル環境の非公開端末で確認し、
+出力を CI・Issue・PR・artifact に貼らない。後続の secret 検査は既に出たログを消せない。
+利用先が独自の CI やタスクで監査する場合も、標準出力・標準エラーを破棄し、固定文と終了コードで通知する。
+ツール取得の失敗も同じ扱いにするため、公開ログだけでは取得・設定・監査のどこが原因かは分からない。
+ランナー固有の障害はローカルで再現できない場合もある。
+
+信頼した作業ツリーの非公開端末で、CI と同じ固定版・対象を確認するには次を実行する。
+この出力には値が含まれ得るため、公開先へ転記しない。
+
+生成物２本の必須監査:
+
+```sh
+mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows/dev-standards.yml .github/workflows/dev-standards-version-lag.yml
+```
+
+全ワークフローの監査:
+
+```sh
+mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows
+```
+
+dev-standards 自身や、複合アクションも含む `.github` 全体の必須監査:
+
+```sh
+mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github
+```
+
+既存の独自監査では、必須の失敗判定を維持したまま、生の診断を破棄して固定通知に切り替える。
+この移行は利用先の CI の正本で行い、`check` の成功だけで出力保護が済んだと判断しない。
+
 検査ツールの配置先とキャッシュキーはプロジェクトのツールから分離する。
 キーには OS、CPU、mise、zizmor、betterleaks の版を含め、前方一致の復元は使わない。
 Actions が部分一致で復元したキャッシュは、ツールを起動する前に破棄する。
@@ -46,7 +81,7 @@ zizmor の成功だけでは判断できないので、ワークフローを追�
   脆弱性の修正は待機の対象から外す。
 - zizmor の指摘を `.github/zizmor.yml` や `# zizmor: ignore[...]` で除外する場合は、除外する理由。
 - 利用先が書いたワークフローも、「zizmor が判定する項目」を満たすこと。
-  全体検査の警告を読み、指摘を修正するか、残す根拠をレビューする。
+  全体検査の警告が出たら非公開のローカル端末で詳細を確認し、指摘を修正するか、残す根拠をレビューする。
   全体検査が必須になるまでは、警告の有無にかかわらず全差分を人が照合する。
 
 ## 全ワークフローの検査を必須にする条件
