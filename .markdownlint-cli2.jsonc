@@ -1,6 +1,6 @@
 {
   "globs": ["**/*.md"],
-  "ignores": ["bin/**", ".local/**", ".standards/cache/**"],
+  "ignores": ["bin/**", ".local/**", ".standards/cache/**", "internal/engine/testdata/consumer-lint/node_modules/**"],
   "config": {
     "default": true,
     "MD013": false

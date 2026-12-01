@@ -1,12 +1,16 @@
 package engine
 
 import (
+	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/BurntSushi/toml"
+	bundle "github.com/tqer39/dev-standards"
 )
 
 // Projects lint the distributed rules with their own markdownlint, textlint and
@@ -39,14 +43,59 @@ func TestDistributedRulesPassProjectLinters(t *testing.T) {
 		t.Fatal("section headings lack the rule ID")
 	}
 	// Dictionaries lack the zizmor audit name, so the document declares it for cspell.
-	if !strings.Contains(rules, "<!-- cspell:words artipacked zizmor betterleaks -->") {
+	if !strings.Contains(rules, "<!-- cspell:words artipacked zizmor betterleaks betterleaksignore -->") {
 		t.Fatal("zizmor audit name is not declared for cspell")
+	}
+}
+
+func TestDistributedRulesLinksResolveOutsideSourceRepository(t *testing.T) {
+	rules := read(t, adoptWithAutomation(t).Root, ".standards/rules.md")
+	anchors := map[string]bool{}
+	for _, line := range strings.Split(rules, "\n") {
+		if strings.HasPrefix(line, "#") {
+			heading := strings.ToLower(strings.TrimSpace(strings.TrimLeft(line, "#")))
+			heading = regexp.MustCompile(`[^\p{L}\p{N}_ -]`).ReplaceAllString(heading, "")
+			anchors[strings.ReplaceAll(heading, " ", "-")] = true
+		}
+	}
+	for _, match := range regexp.MustCompile(`\]\(([^)]+)\)`).FindAllStringSubmatch(rules, -1) {
+		u, err := url.Parse(match[1])
+		if err == nil && strings.HasPrefix(match[1], "#") {
+			if !anchors[u.Fragment] {
+				t.Fatalf("配布文書内に参照先の見出しがない: %s", match[1])
+			}
+			continue
+		}
+		if err != nil || u.Scheme != "https" || u.Host == "" {
+			t.Fatalf("配布先から参照できないリンク: %s", match[1])
+		}
+		prefix := "/tqer39/dev-standards/blob/main/"
+		if u.Host == "github.com" && strings.HasPrefix(u.Path, prefix) {
+			path := strings.TrimPrefix(u.Path, prefix)
+			if _, err := bundle.Assets.ReadFile(path); err != nil {
+				t.Fatalf("参照する正本がない: %s", path)
+			}
+			if u.Fragment != "" {
+				found := false
+				for _, line := range strings.Split(bundle.Read(path), "\n") {
+					if !strings.HasPrefix(line, "#") {
+						continue
+					}
+					heading := strings.ToLower(strings.TrimSpace(strings.TrimLeft(line, "#")))
+					heading = regexp.MustCompile(`[^\p{L}\p{N}_ -]`).ReplaceAllString(heading, "")
+					found = found || strings.ReplaceAll(heading, " ", "-") == u.Fragment
+				}
+				if !found {
+					t.Fatalf("参照する見出しがない: %s", match[1])
+				}
+			}
+		}
 	}
 }
 
 // Projects add no words for the distributed rules, so every word outside the
 // dictionaries bundled with cspell must be declared in the guidance itself.
-func TestDistributedRulesPassCspellWithoutProjectWords(t *testing.T) {
+func TestDistributedFilesPassCspellWithoutProjectWords(t *testing.T) {
 	cspell, err := exec.LookPath("cspell")
 	if err != nil {
 		if os.Getenv("CI") != "" {
@@ -55,12 +104,55 @@ func TestDistributedRulesPassCspellWithoutProjectWords(t *testing.T) {
 		t.Skip("cspell is not installed; mise installs it")
 	}
 	dir := t.TempDir()
-	write(t, dir, "rules.md", read(t, adoptWithAutomation(t).Root, ".standards/rules.md"))
+	tree := adoptWithAutomation(t)
+	paths := []string{".standards/rules.md", ".standards/tasks.standards.toml", mainWorkflowPath, versionLagWorkflowPath, dependabotWorkflowPath}
+	for _, path := range paths {
+		write(t, dir, path, read(t, tree.Root, path))
+	}
 	write(t, dir, "cspell.json", `{"version": "0.2", "language": "en"}`+"\n")
-	cmd := exec.Command(cspell, "--no-progress", "--config", "cspell.json", "rules.md")
+	args := []string{"--no-progress", "--config", "cspell.json"}
+	for _, path := range paths {
+		args = append(args, "--file", path)
+	}
+	cmd := exec.Command(cspell, args...)
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("declare the words with cspell:words in the guidance: %v\n%s", err, out)
+	}
+	m := defaultManifest()
+	m.Components[0].Profile = "node-npm"
+	m.CI.NodePreflight = "scripts/check-ci-security.mjs"
+	write(t, dir, mainWorkflowPath, componentWorkflow(m, ""))
+	write(t, dir, dependabotWorkflowPath, dependabotWorkflowFor(m))
+	cmd = exec.Command(cspell, args...)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("事前検査ありの生成物が cspell に不適合: %v\n%s", err, out)
+	}
+}
+
+// tts-partner の 53ebce48 の設定と辞書を固定し、利用先の除外に頼らず配布文書を検査する。
+func TestDistributedRulesPassTextlint(t *testing.T) {
+	base, err := filepath.Abs("testdata/consumer-lint")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 子プロセスが読む入力も Go 側で開き、設定・辞書・固定依存の変更でキャッシュを無効にする。
+	for _, path := range []string{".textlintrc.json", "dict/prh-tts-partner.yml", "package.json", "package-lock.json"} {
+		if _, err := os.ReadFile(filepath.Join(base, path)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cli := filepath.Join(base, "node_modules/textlint/bin/textlint.js")
+	if _, err := os.Stat(cli); err != nil {
+		t.Fatal("mise run bootstrap で textlint の検証依存を導入してください")
+	}
+	dir := t.TempDir()
+	write(t, dir, "rules.md", read(t, adoptWithAutomation(t).Root, ".standards/rules.md"))
+	cmd := exec.Command("node", cli, "--config", filepath.Join(base, ".textlintrc.json"), filepath.Join(dir, "rules.md"))
+	cmd.Dir = base
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("生成した rules.md が利用先の textlint に不適合: %v\n%s", err, out)
 	}
 }
 

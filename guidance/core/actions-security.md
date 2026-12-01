@@ -4,7 +4,7 @@ GitHub Actions を使うリポジトリでは、すべてのワークフロー�
 依存するアクションや PR の内容が改ざんされても、リポジトリの権限と secret に被害が及ばないようにする。
 対策は、`zizmor` の判定項目と、人が確認する項目に分かれる。
 
-<!-- cspell:words artipacked zizmor betterleaks -->
+<!-- cspell:words artipacked zizmor betterleaks betterleaksignore -->
 <!-- cspell:words zizmorcore -->
 
 ## zizmor が判定する項目
@@ -19,13 +19,16 @@ GitHub Actions を使うリポジトリでは、すべてのワークフロー�
 - `github.event` などの外部入力は `run:` に `${{ }}` で埋め込まず、`env:` を経由して渡す（`template-injection`）。
 - secret を使うジョブとリリース用のジョブでは、PR からも書き込めるキャッシュを復元しない（`cache-poisoning`）。
 
-自律保守を導入した利用先では、共通 CI（`dev-standards.yml`）の `supply-chain` ジョブが、
-版を固定した zizmor を `--offline --min-severity medium` で実行する。
+自律保守を導入した利用先では、共通 CI（`dev-standards.yml`）に `supply-chain` ジョブを生成する。
+このジョブは、版を固定した zizmor を `--offline --strict-collection --min-severity medium` で実行する。
 必須チェックのジョブ（`workflow-result` または `standards-check`）はこのジョブの成功を待ち、失敗すると必須チェックも失敗する。
 
 このジョブは `.github/workflows` 全体を検査し、medium 以上の指摘を警告として報告する。
 既存の指摘が残る利用先でも採用版を更新できるよう、全体の指摘だけでは必須チェックを失敗にしない。
 ツールの起動・検査エラーは失敗にする。
+`--strict-collection` により、構文やスキーマの不正で解析できない入力も失敗にする。
+更新前に利用先のワークフローを同じコマンドで検査し、解析エラーを直す。
+解析できたワークフローの medium 以上の指摘だけは、全体監査では引き続き警告にする。
 生成する `dev-standards.yml`、`dev-standards-version-lag.yml` と `dev-standards-dependabot-alerts.yml` は別に検査し、従来どおり指摘でも失敗にする。
 
 両方の監査は zizmor と起動コマンドの標準出力・標準エラーを破棄し、結果の固定文だけを表示する。
@@ -33,7 +36,7 @@ GitHub Actions を使うリポジトリでは、すべてのワークフロー�
 ファイル名や診断のメタデータにも値が入り得るため、それらも転記しない。
 全体監査の指摘は固定の warning、起動・監査エラーは固定文と非ゼロ終了で通知する。
 生成物３本は指摘でも非ゼロ終了を維持する。詳細は信頼できるローカル環境の非公開端末で確認し、
-出力を CI・Issue・PR・artifact に貼らない。後続の secret 検査は既に出たログを消せない。
+出力を CI・Issue・PR・artifact に貼らない。後続の secret 検査はすでに出たログを消せない。
 利用先が独自の CI やタスクで監査する場合も、標準出力・標準エラーを破棄し、固定文と終了コードで通知する。
 ツール取得の失敗も同じ扱いにするため、公開ログだけでは取得・設定・監査のどこが原因かは分からない。
 ランナー固有の障害はローカルで再現できない場合もある。
@@ -44,19 +47,19 @@ GitHub Actions を使うリポジトリでは、すべてのワークフロー�
 生成物３本の必須監査:
 
 ```sh
-mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows/dev-standards.yml .github/workflows/dev-standards-version-lag.yml .github/workflows/dev-standards-dependabot-alerts.yml
+mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --strict-collection --min-severity medium .github/workflows/dev-standards.yml .github/workflows/dev-standards-version-lag.yml .github/workflows/dev-standards-dependabot-alerts.yml
 ```
 
 全ワークフローの監査:
 
 ```sh
-mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows
+mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --strict-collection --min-severity medium .github/workflows
 ```
 
 dev-standards 自身や、複合アクションも含む `.github` 全体の必須監査:
 
 ```sh
-mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github
+mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --strict-collection --min-severity medium .github
 ```
 
 既存の独自監査では、必須の失敗判定を維持したまま、生の診断を破棄して固定通知に切り替える。
@@ -76,7 +79,7 @@ paths:
       - '^unknown permission scope "vulnerability-alerts"\.'
 ```
 
-`paths` が既にあればその中へ追加し、同じ対象パスが既にあれば既存の `ignore` に追記する。
+`paths` がすでにあればその中へ追加し、同じ対象パスがすでにあれば既存の `ignore` に追記する。
 permissions 全体や全ワークフローを除外せず、別の権限の誤記・別ファイルの診断は失敗のまま維持する。
 この設定は権限を増やさない。`vulnerability-alerts: read` の固定、生成物の再生成照合と zizmor の必須監査も維持する。
 利用先の CI とローカルで同じ設定を読み、対応版で診断が消えたらこの互換性設定を外す。
@@ -113,12 +116,12 @@ zizmor の成功だけでは判断できないので、ワークフローを追�
 利用先は、次の条件を満たしてから、自分の CI で `.github` 全体を検査する。
 共通 CI は生成物なので、直接編集して対象を広げない。
 
-- `zizmor --offline --min-severity medium .github` の指摘が 0 件になっている。
+- `zizmor --offline --strict-collection --min-severity medium .github` の指摘が 0 件になっている。
   意図して残す指摘は、理由とともに除外を設定してある。
 - zizmor の版を `mise.toml` などで固定し、Renovate の待機期間を経て更新する。
 
 共通 CI の全体検査を必須の失敗判定へ変えるのは、共通 CI を持つすべての利用先で 1 つ目の条件を確認した後にする。
-既に全体検査を必須にしている利用先は、そのジョブを維持する。共通 CI の警告検査で置き換えると検査が弱まる。
+すでに全体検査を必須にしている利用先は、そのジョブを維持する。共通 CI の警告検査で置き換えると検査が弱まる。
 共通 CI を持たない利用先には `supply-chain` ジョブが届かないので、同じ検査を自分の CI で実行する。
 
 ## secret の検査
@@ -136,8 +139,13 @@ zizmor の成功だけでは判断できないので、ワークフローを追�
 ワークフローやツールからの漏出までは防げない。実際の secret を公開リポジトリに置かない。
 
 非公開端末で詳細を調べるときは、信頼した作業ツリーに対して
-`mise exec aqua:betterleaks/betterleaks@1.10.1 -- betterleaks dir --no-banner --redact --unsafe-auto-load-config --report-format json --report-path /非公開の保存先/report.json .`
-を実行する。保存先は先に権限を制限して作り、`umask 077` を設定する。
+次のコマンドを実行する。保存先は先に権限を制限して作り、`umask 077` を設定する。
+
+```sh
+mise exec aqua:betterleaks/betterleaks@1.10.1 -- betterleaks dir --no-banner --redact \
+  --unsafe-auto-load-config --report-format json --report-path /非公開の保存先/report.json .
+```
+
 JSON にはファイル名、ルール ID、行の内容が含まれうる。診断も秘密として扱い、調査後に報告ファイルを削除する。
 
 - 実際の secret を検出した場合は、除外せず、先に失効と差し替えを行う。

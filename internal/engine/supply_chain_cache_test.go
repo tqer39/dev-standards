@@ -85,7 +85,7 @@ func TestWholeWorkflowAuditWarnsOnFindingsButFailsOnErrors(t *testing.T) {
 		t.Fatal("全体検査がない")
 	}
 	dir := t.TempDir()
-	write(t, dir, "mise", "#!/bin/sh\ncase \"$*\" in *'zizmor --offline --min-severity medium .github/workflows') exit \"$AUDIT_STATUS\";; *) exit 99;; esac\n")
+	write(t, dir, "mise", "#!/bin/sh\ncase \"$*\" in *'zizmor --offline --strict-collection --min-severity medium .github/workflows') exit \"$AUDIT_STATUS\";; *) exit 99;; esac\n")
 	if err := os.Chmod(filepath.Join(dir, "mise"), 0700); err != nil {
 		t.Fatal(err)
 	}

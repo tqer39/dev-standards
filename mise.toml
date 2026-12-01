@@ -11,7 +11,13 @@ node = "26.13.1"
 "aqua:betterleaks/betterleaks" = "1.10.1"
 
 [tasks.bootstrap]
+depends = ["bootstrap:textlint"]
 run = "go mod download"
+
+[tasks."bootstrap:textlint"]
+run = ["npm ci --ignore-scripts --prefix internal/engine/testdata/consumer-lint", "node -e \"require('node:fs').writeFileSync('internal/engine/testdata/consumer-lint/node_modules/.dev-standards-ready', '')\""]
+sources = ["internal/engine/testdata/consumer-lint/package.json", "internal/engine/testdata/consumer-lint/package-lock.json", "internal/engine/testdata/consumer-lint/.npmrc"]
+outputs = ["internal/engine/testdata/consumer-lint/node_modules/textlint/bin/textlint.js", "internal/engine/testdata/consumer-lint/node_modules/.dev-standards-ready"]
 
 [tasks.lint]
 run = ["go vet ./...", "markdownlint-cli2"]
@@ -23,9 +29,11 @@ run = "go fmt ./..."
 run = "go run ./cmd/dev-standards format-check"
 
 [tasks.test]
+depends = ["bootstrap:textlint"]
 run = "go test -timeout=20m ./..."
 
 [tasks."test:race"]
+depends = ["bootstrap:textlint"]
 # 複製先で検証一式を再実行する受け入れテストは、check の実行に任せる。
 run = "go test -race -short ./..."
 
@@ -47,7 +55,7 @@ run = "go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./..."
 shell = "bash -c"
 run = """
 audit_status=0
-zizmor --offline --min-severity medium .github >/dev/null 2>&1 || audit_status=$?
+zizmor --offline --strict-collection --min-severity medium .github >/dev/null 2>&1 || audit_status=$?
 case "$audit_status" in
   0) echo 'Workflow audit passed.' ;;
   13|14) echo 'Workflow audit found medium or high findings; inspect locally in a private terminal.' ;;

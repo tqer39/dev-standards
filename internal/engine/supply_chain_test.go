@@ -113,7 +113,7 @@ func TestSupplyChainJobGatesRequiredJobInEveryProfile(t *testing.T) {
 					}
 				}
 			}
-			if !strings.Contains(audit, "mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium "+mainWorkflowPath+" "+versionLagWorkflowPath+" "+dependabotWorkflowPath+" >/dev/null 2>&1") {
+			if !strings.Contains(audit, "mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --strict-collection --min-severity medium "+mainWorkflowPath+" "+versionLagWorkflowPath+" "+dependabotWorkflowPath+" >/dev/null 2>&1") {
 				t.Fatalf("audit must be pinned and limited to generated workflows: %s", audit)
 			}
 			if !strings.Contains(secrets, "mise exec aqua:betterleaks/betterleaks@1.10.1 -- betterleaks dir --no-banner --redact --unsafe-auto-load-config . >/dev/null 2>&1") {

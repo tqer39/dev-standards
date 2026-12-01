@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	bundle "github.com/tqer39/dev-standards"
 )
 
 const protectedRenovate = `{
@@ -73,6 +75,37 @@ func TestRenovateProtectionIsOfflineAndAdvisory(t *testing.T) {
 				t.Fatal("Renovate configuration entered the plan or changed generation")
 			}
 		})
+	}
+}
+
+func TestRenovateProtectionExamplePassesWithoutChangingGroups(t *testing.T) {
+	doc := bundle.Read("guidance/core/renovate-grouping.md")
+	blocks := strings.Split(doc, "```json\n")
+	if len(blocks) != 3 {
+		t.Fatal("グループと保護ルールの例が必要")
+	}
+	example, _, ok := strings.Cut(blocks[2], "\n```")
+	if !ok {
+		t.Fatal("保護ルールの例が閉じていない")
+	}
+	tree := fixture(t)
+	write(t, tree.Root, "renovate.json", example)
+	if result := tree.renovateResult("main"); result.Status != "pass" {
+		t.Fatalf("文書の保護ルールが pass にならない: %+v", result)
+	}
+	// 既存グループを先に残し、更新の種類を限定しない保護ルールを末尾に置く。
+	group := `{"matchFileNames":[".standards/mise.project.toml"],"matchUpdateTypes":["minor","patch"],"groupName":"mise","automerge":false},`
+	withGroup := strings.Replace(example, `"packageRules": [`, `"packageRules": [`+group, 1)
+	write(t, tree.Root, "renovate.json", withGroup)
+	if result := tree.renovateResult("main"); result.Status != "pass" {
+		t.Fatalf("先行グループを保持した保護ルールが pass にならない: %+v", result)
+	}
+	for _, option := range []string{`"groupName":"mise",`, `"matchUpdateTypes":["minor","patch"],`} {
+		conditional := strings.Replace(example, `"automerge": false`, option+`"automerge": false`, 1)
+		write(t, tree.Root, "renovate.json", conditional)
+		if result := tree.renovateResult("main"); result.Status != "warn" {
+			t.Fatalf("条件付き保護を無条件の保護として通した: %+v", result)
+		}
 	}
 }
 

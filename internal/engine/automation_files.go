@@ -3,6 +3,8 @@ package engine
 import (
 	"encoding/json"
 	"fmt"
+	"path"
+	"regexp"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -252,6 +254,19 @@ func (t *Tree) appendRuleGuidance(desired map[string]Snapshot) error {
 	text := desired[".standards/rules.md"].Content
 	for _, r := range rules {
 		guidance := bundle.Read(r.Guidance)
+		// 同じ文書内へリンクし、隣接ファイルや版番号による毎回の再生成差分を避ける。
+		for _, target := range rules {
+			local := "](" + path.Base(target.Guidance)
+			links := regexp.MustCompile(regexp.QuoteMeta(local) + `(?:#[^)]+)?\)`)
+			guidance = links.ReplaceAllStringFunc(guidance, func(link string) string {
+				fragment := strings.TrimSuffix(strings.TrimPrefix(link, local), ")")
+				id := strings.ToLower(target.ID)
+				if fragment != "" {
+					return "](" + fragment + id + ")"
+				}
+				return "](#" + id + ")"
+			})
+		}
 		var lines []string
 		fenced := false
 		for _, line := range strings.Split(guidance, "\n") {
@@ -327,7 +342,7 @@ if [ "$actual" != 'dev-standards {{ lock.version }} bundle={{ lock.bundleSha256 
   exit 1
 fi{% else %}echo 'ロックの識別子が不正です。' >&2; exit 1{% endif %}`
 	windows := `powershell -NoProfile -Command "` + valid + `$actual = & .\.standards\cache\dev-standards.exe version 2>$null; if ($LASTEXITCODE -ne 0 -or $actual -cne 'dev-standards {{ lock.version }} bundle={{ lock.bundleSha256 }}') { & .\.standards\cache\dev-standards.exe runtime-check *> $null; if ($LASTEXITCODE -eq 0) { exit 0 }; [Console]::Error.WriteLine('` + message + `'); exit 1 }{% else %}exit 1{% endif %}"`
-	return fmt.Sprintf("\n[\"standards:runtime-check\"]\nhide = true\nrun = %q\nrun_windows = %q\n", posix, windows)
+	return fmt.Sprintf("\n# cspell:words LASTEXITCODE tqer\n[\"standards:runtime-check\"]\nhide = true\nrun = %q\nrun_windows = %q\n", posix, windows)
 }
 
 // 利用先が既に用意した install タスクは上書きしない。
@@ -356,7 +371,8 @@ const versionLagWorkflowPath = ".github/workflows/dev-standards-version-lag.yml"
 // and path, so a scheduled lag failure there would itself block the rollout.
 // Tags are read from the public source with git alone, so no token is needed.
 // The grace period covers the gap between tagging and the host's next rollout.
-const versionLagWorkflow = `name: Dev Standards Version Lag
+const versionLagWorkflow = `# cspell:words pathlib fullmatch splitlines
+name: Dev Standards Version Lag
 on:
   schedule:
     - cron: '17 0 * * 1'
@@ -435,7 +451,8 @@ func versionLagWorkflowFor(m Manifest) string {
 	return strings.Replace(workflow, compareStep, "      - run: node "+m.CI.NodePreflight+"\n"+compareStep, 1)
 }
 
-const projectWorkflow = `name: Dev Standards
+const projectWorkflow = `# cspell:words pathlib tqer zizmor zizmorcore esac
+name: Dev Standards
 on: [push, pull_request]
 permissions:
   contents: read
@@ -505,7 +522,7 @@ const supplyChainJob = `  supply-chain:
 ` + supplyChainCacheRestore + `      - name: Audit generated workflows
         run: |
           audit_status=0
-          mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows/dev-standards.yml ` + versionLagWorkflowPath + ` ` + dependabotWorkflowPath + ` >/dev/null 2>&1 || audit_status=$?
+          mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --strict-collection --min-severity medium .github/workflows/dev-standards.yml ` + versionLagWorkflowPath + ` ` + dependabotWorkflowPath + ` >/dev/null 2>&1 || audit_status=$?
           case "$audit_status" in
             0) echo 'Generated workflow audit passed.' ;;
             13|14) echo 'Generated workflow audit found medium or high findings; inspect locally in a private terminal.' ;;
@@ -516,7 +533,7 @@ const supplyChainJob = `  supply-chain:
         if: ${{ !cancelled() }}
         run: |
           audit_status=0
-          mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --min-severity medium .github/workflows >/dev/null 2>&1 || audit_status=$?
+          mise exec aqua:zizmorcore/zizmor@1.32.0 -- zizmor --offline --strict-collection --min-severity medium .github/workflows >/dev/null 2>&1 || audit_status=$?
           case "$audit_status" in
             0) echo 'Workflow audit passed.' ;;
             13|14) echo '::warning::Workflow audit found medium or high findings; inspect locally in a private terminal.' ;;

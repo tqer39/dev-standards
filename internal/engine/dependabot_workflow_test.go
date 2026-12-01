@@ -310,3 +310,38 @@ func TestDependabotGeneratedStep(t *testing.T) {
 		t.Fatalf("生成ステップの実行と失敗通知が不正: %v %s", err, out)
 	}
 }
+
+func TestDependabotPreflightSelectsDefaultBranchWithoutPrintingValues(t *testing.T) {
+	tree := fixture(t)
+	commit(t, tree.Root)
+	gitIn(t, tree.Root, nil, "update-ref", "refs/remotes/origin/trunk", "HEAD")
+	head := func() string {
+		t.Helper()
+		cmd := exec.Command("git", "rev-parse", "HEAD")
+		cmd.Dir = tree.Root
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	base := head()
+	write(t, tree.Root, "manual.txt", "手動起動のブランチ\n")
+	commit(t, tree.Root)
+	m := defaultManifest()
+	m.CI.NodePreflight = "scripts/check.mjs"
+	step := parseSupplyChain(t, dependabotWorkflowFor(m)).Jobs["dependabot-alerts"].Steps[2].Run
+	event := filepath.Join(tree.Root, "event.json")
+	write(t, tree.Root, "event.json", `{"repository":{"default_branch":"trunk"}}`)
+	out, err := runWorkflowStep(t, tree.Root, step, []string{"GITHUB_EVENT_PATH=" + event})
+	if err != nil || out != "" || head() != base {
+		t.Fatalf("既定ブランチへ切り替わらない: %v %s", err, out)
+	}
+	for _, content := range []string{`{"repository":{"default_branch":"private-marker"}}`, `{"repository":`, `{}`} {
+		write(t, tree.Root, "event.json", content)
+		out, err := runWorkflowStep(t, tree.Root, step, []string{"GITHUB_EVENT_PATH=" + event})
+		if err == nil || strings.TrimSpace(out) != "::error::既定ブランチを選択できません。" {
+			t.Fatalf("失敗と値の秘匿を維持しない: %v %s", err, out)
+		}
+	}
+}
