@@ -48,7 +48,7 @@ func TestSharedGuidanceDeliveryRollbackAndConflict(t *testing.T) {
 			if !strings.Contains(shared, "## PROCESS-PROJECT-TRACKING") || !strings.Contains(shared, "#### 開始・進捗・終了") {
 				t.Fatal("進捗更新の手順が配布されていない")
 			}
-			assertLinearTrackingGuidance(t, shared)
+			assertRoadmapTrackingGuidance(t, shared)
 			if strings.Count(shared, ":robot: これは AI で書かれています。") != 1 || !strings.Contains(shared, "## PROCESS-AI-DISCLOSURE") {
 				t.Fatal("AI の実装関与を明示する共通ルールが配布されていない")
 			}
@@ -110,10 +110,10 @@ func TestSharedGuidanceUpgradeFromPreviousGuidance(t *testing.T) {
 				before += "\n## " + after
 			}
 			if rule == "PROCESS-PROJECT-TRACKING" {
-				// 旧版の管理先が残る更新を、ルール未導入からの更新と区別して確かめる。
-				before += "\n## PROCESS-PROJECT-TRACKING\n\nIssue と横断 Projects に作業の状態と根拠を残す\n\n作業開始・進捗・終了時に GitHub を更新する。\n"
+				// 旧版の管理先（Linear）が残る更新を、ルール未導入からの更新と区別して確かめる。
+				before += "\n## PROCESS-PROJECT-TRACKING\n\nLinear Issue に作業の状態と根拠を残す\n\n作業開始・進捗・終了時に Linear を更新する。\n"
 			}
-			localSettings := "# 利用先の進捗設定\n\n利用先固有の Linear プロジェクトとラベル。\n"
+			localSettings := "# 利用先の進捗設定\n\n利用先固有の roadmap の取り組み。\n"
 			write(t, tree.Root, "docs/project-management.md", localSettings)
 			write(t, tree.Root, path, before)
 			var lock Lock
@@ -146,7 +146,7 @@ func TestSharedGuidanceUpgradeFromPreviousGuidance(t *testing.T) {
 			if got := read(t, tree.Root, path); got != shared {
 				t.Fatal("更新計画で新ルールを配布できなかった")
 			}
-			assertLinearTrackingGuidance(t, read(t, tree.Root, path))
+			assertRoadmapTrackingGuidance(t, read(t, tree.Root, path))
 			if got := read(t, tree.Root, "docs/project-management.md"); got != localSettings {
 				t.Fatal("更新で利用先の進捗設定を書き換えた")
 			}
@@ -174,7 +174,7 @@ func TestSharedGuidanceUpgradeFromPreviousGuidance(t *testing.T) {
 	}
 }
 
-func assertLinearTrackingGuidance(t *testing.T, shared string) {
+func assertRoadmapTrackingGuidance(t *testing.T, shared string) {
 	t.Helper()
 	_, section, ok := strings.Cut(shared, "\n## PROCESS-PROJECT-TRACKING\n")
 	if !ok {
@@ -182,15 +182,14 @@ func assertLinearTrackingGuidance(t *testing.T, shared string) {
 	}
 	section, _, _ = strings.Cut(section, "\n## ")
 	for _, want := range []string{
-		"Linear Issue", "Claude・Codex・Orca", "コードを書く作業", "実行環境ラベル",
-		"`Todo` → `In Progress` → `In Review` → `Done`", "`blocks` / `blocked-by`", "`parent`",
-		"ブランチ名か PR 本文", "`review_required`", "v<version>", "固有設定",
+		"tqer39/roadmap", "Claude・Codex・Orca", "コードを書く作業", "`AGENTS.md`",
+		"Linear や GitHub Projects には書かない", "`review_required`", "v<version>", "固有設定",
 	} {
 		if !strings.Contains(section, want) {
-			t.Errorf("Linear の運用要件が配布されていない: %s", want)
+			t.Errorf("roadmap の運用要件が配布されていない: %s", want)
 		}
 	}
-	for _, obsolete := range []string{"横断 Project", "gh project", "GitHub を更新する", "tqer39-team", "SOLO-", "Mac Studio"} {
+	for _, obsolete := range []string{"横断 Project", "gh project", "GitHub を更新する", "Linear Issue", "Linear を更新する", "tqer39-team", "SOLO-", "Mac Studio", "実行環境ラベル", "`In Progress`", "`blocked-by`", "uv run roadmap"} {
 		if strings.Contains(section, obsolete) {
 			t.Errorf("旧運用または利用者固有値が共通ルールに含まれる: %s", obsolete)
 		}

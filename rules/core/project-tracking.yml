@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "PROCESS-PROJECT-TRACKING",
-  "revision": 3,
+  "revision": 4,
   "status": "active",
-  "title": "Linear Issue に作業の状態と根拠を残す",
+  "title": "tqer39/roadmap に作業の状態と根拠を残す",
   "rationale": "会話や作業環境が変わっても、何をいつどこまで進めたかと残る条件を一覧で把握できるようにする。",
   "appliesTo": {"profiles": ["base"]},
   "phases": ["adopt", "pr", "scheduled", "release"],
@@ -14,12 +14,10 @@
   "remediation": {
     "mode": "assisted",
     "handler": "project-tracking",
-    "instructions": "既存の Linear プロジェクトと Issue、実行環境ラベルを確認し、開始・進捗・終了の状態、日時、根拠、残条件を更新する。依存・親子関係と PR の Issue 識別子を確認し、未反映は未反映として報告する。"
+    "instructions": "tqer39/roadmap の AGENTS.md を読み、既存の取り組みとタスクを確認して、開始・進捗・終了の状態、根拠、残条件を更新する。Linear には書かない。未反映は未反映として報告する。"
   },
   "guidance": "guidance/core/project-tracking.md",
   "references": [
-    "https://linear.app/docs/github",
-    "https://linear.app/docs/parent-and-sub-issues",
-    "https://linear.app/docs/issue-properties-home"
+    "https://github.com/tqer39/roadmap/blob/main/AGENTS.md"
   ]
 }
