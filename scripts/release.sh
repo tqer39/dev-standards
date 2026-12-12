@@ -169,6 +169,9 @@ if [ -z "$(remote_tag_commit "$tag")" ]; then
   git push origin "refs/tags/$tag"
   info "tag $tag を push した"
 fi
+# 確認の後に別の実行が同じ tag を別のコミットへ作っていたら、確認していないコミットを公開しない。
+pushed="$(remote_tag_commit "$tag")"
+[ "$pushed" = "$target" ] || fail "origin の tag $tag が確認したコミット $target ではなく ${pushed:-なし} を指している"
 
 if release_exists; then
   info "GitHub Release $tag は作成済み"
