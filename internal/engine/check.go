@@ -62,6 +62,8 @@ func (t *Tree) Check() (Report, error) {
 	dependencies := t.dependencyResults(p, component)
 	r.Results = append(r.Results, dependencies...)
 	r.Results = append(r.Results, t.renovateResult(component))
+	installGo := installGoResult(p, component)
+	r.Results = append(r.Results, installGo)
 	if status == "fail" {
 		return r, fail(1, "configuration drift detected")
 	}
@@ -69,6 +71,9 @@ func (t *Tree) Check() (Report, error) {
 		if result.Status == "fail" {
 			return r, fail(1, "%s %s: %s", result.Rule, result.Check, result.Evidence)
 		}
+	}
+	if installGo.Status == "fail" {
+		return r, fail(1, "%s", installGo.Evidence)
 	}
 	return r, nil
 }

@@ -498,6 +498,11 @@ dev-standards check
 | 共通タスク | `.standards/tasks.project.toml` に固有タスクを追加 |
 
 正本の変更後に `plan` と `apply` を実行します。
+固有の `standards:install` タスクも `plan --upgrade` では書き換えません。
+このタスクに `tools.go` を指定する場合、dev-standards の固定 Go 版以上の完全な版番号が必要です。
+`check` は古い版や固定されていない版を `CORE-BOOTSTRAP` の `install-go` の失敗（終了コード `1`）として検出します。
+指摘された `.standards/mise.project.toml` または `.standards/tasks.project.toml` の
+`standards:install` の `tools.go` を修正し、`plan` と `apply` で `mise.toml` を再生成してから `check` してください。
 生成物を直接編集した場合は衝突として停止し、その編集を自動で破棄しません。
 削除が未コミットの場合も保護します。削除がコミット済みの管理ファイルは復元計画を作れます。
 
