@@ -1,5 +1,7 @@
 # Linear によるプロジェクト管理
 
+<!-- cspell:words tqer quilna kazokubi omnodi rulesync -->
+
 ## 共通の運用設定
 
 | 項目 | 設定 |
@@ -24,10 +26,15 @@
 | `tqer39/kazokubi` | `kazokubi` |
 | `tqer39/omnodi` | `Omnodi` |
 | `tqer39/dotfiles` | `dotfiles` |
+| `tqer39/vulnerability-catalog` | `個人のセキュリティ対策` |
+| `tqer39/agent-telemetry` | `agent-telemetry` |
+| `tqer39/knowledge` | `情報収集` |
+| `tqer39/orca-agent-map` | `orca-agent-map` |
+| `tqer39/notifications` | `notifications` |
+| `tqer39/terraform-github` | `terraform-github` |
 
 対象内の利用先は、固有の `docs/project-management.md` がなければ採用版のこの文書を参照する。
 固有設定はこの文書へのリンクと相違点だけでもよい。上表にないリポジトリは、利用先の固有設定で対応を確認してから追跡する。
-以前の対象だった `agent-telemetry`、`terraform-github`、`vulnerability-catalog` も対応先を推測せず、既存の Linear 設定を確認する。
 ワークスペース、チーム、プロジェクト、ラベルの新設や公開範囲の変更を暗黙に行わない。
 
 ## エージェントの更新手順
@@ -58,7 +65,7 @@ PR を作成したら `In Review` にし、ブランチ名か PR 本文に実際
 保留や中止は実際のチーム設定を確認して記録する。`blocked-by` は依存関係であり、状態の代用にしない。
 専用の保留状態がなければ現在の段階を保って阻害要因を記す。中止状態が未設定なら理由と未反映を報告する。
 PR 連携、親子 Issue の自動完了が受入条件より先に完了へ移さないか確認する。
-公開や利用者確認が必要な作業は、その証拠が揃った時だけ完了にする。
+公開や利用者確認が必要な作業は、その証拠が揃ったときだけ完了にする。
 
 ## 2026-12-12 の切り替えと利用先への配布
 
