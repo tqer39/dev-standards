@@ -350,7 +350,7 @@ func runtimeInstallTask(project, extensions string) string {
 	common := `
 ["standards:cache-install"]
 description = "設定を変更せずロックの採用版の CLI をキャッシュへ配置"
-tools = { go = "1.27.4" }
+tools = { go = "1.27.5" }
 run = """{% set lock = read_json(path='.standards/lock.json') %}{% if lock.version is matching(pat="^[0-9]+[.][0-9]+[.][0-9]+$") %}go run github.com/tqer39/dev-standards/cmd/dev-standards@v{{ lock.version }} install-runtime --repo .{% else %}exit 2{% endif %}"""
 `
 	projectMeta, _ := toml.Decode(project, new(map[string]any))
@@ -492,7 +492,7 @@ jobs:
               assert expected['exists'] and target.read_bytes() == expected['content'].encode(), name
           PYTHON
       - name: Check canonical sources with pinned CLI
-        run: mise exec go@1.27.4 -- go run github.com/tqer39/dev-standards/cmd/dev-standards@vSTANDARDS_VERSION check --repo .
+        run: mise exec go@1.27.5 -- go run github.com/tqer39/dev-standards/cmd/dev-standards@vSTANDARDS_VERSION check --repo .
       - run: mise run lint
       - run: gofmt -l . > /tmp/formatting && test ! -s /tmp/formatting
       - run: mise run test

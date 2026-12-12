@@ -22,7 +22,7 @@ func fixture(t *testing.T) *Tree {
 	if b, e := cmd.CombinedOutput(); e != nil {
 		t.Fatalf("%s %v", b, e)
 	}
-	write(t, dir, "go.mod", "module example.com/project\n\ngo 1.27.3\n")
+	write(t, dir, "go.mod", "module example.com/project\n\ngo 1.27.5\n")
 	write(t, dir, "main.go", "package main\n\nfunc main() {}\n")
 	write(t, dir, "decision.md", decision)
 	tree, err := Open(dir)
@@ -156,7 +156,7 @@ func TestAdoptReapplyOffline(t *testing.T) {
 func TestPreservesExistingConfiguration(t *testing.T) {
 	tree := fixture(t)
 	oldIgnore := "# custom ignore\nmy-output/\n"
-	oldMise := "# Keep this comment\n[tools]\ngo = \"1.27.3\"\n\n[tasks.dev]\nrun = \"go run .\"\n"
+	oldMise := "# Keep this comment\n[tools]\ngo = \"1.27.5\"\n\n[tasks.dev]\nrun = \"go run .\"\n"
 	oldEditor := "root = true\n# Go settings\n[*.go]\nindent_style = tab\nindent_size = 4\n"
 	write(t, tree.Root, ".gitignore", oldIgnore)
 	write(t, tree.Root, "mise.toml", oldMise)
@@ -489,7 +489,7 @@ func TestPreservesAttributesAndPortableInputs(t *testing.T) {
 
 func TestCheckoutWithAutocrlfRemainsIdempotent(t *testing.T) {
 	tree := fixture(t)
-	write(t, tree.Root, "mise.toml", "# preserved comment\r\n[tools]\r\ngo=\"1.27.3\"\r\n")
+	write(t, tree.Root, "mise.toml", "# preserved comment\r\n[tools]\r\ngo=\"1.27.5\"\r\n")
 	write(t, tree.Root, ".gitignore", "# custom\r\nIcon\r\r\n")
 	cmd := exec.Command("git", "-C", tree.Root, "config", "core.autocrlf", "true")
 	if err := cmd.Run(); err != nil {
