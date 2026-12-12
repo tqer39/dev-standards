@@ -55,7 +55,7 @@ func TestExecutableLifecycleWithMise(t *testing.T) {
 	if err = os.Mkdir(target, 0755); err != nil {
 		t.Fatal(err)
 	}
-	for p, s := range map[string]string{"go.mod": "module example.com/fixture\n\ngo 1.27.3\n", "main.go": "package main\n\nfunc main() {}\n", "decision.md": languageRecord} {
+	for p, s := range map[string]string{"go.mod": "module example.com/fixture\n\ngo 1.27.5\n", "main.go": "package main\n\nfunc main() {}\n", "decision.md": languageRecord} {
 		if err = os.WriteFile(filepath.Join(target, p), []byte(s), 0644); err != nil {
 			t.Fatal(err)
 		}
@@ -356,7 +356,7 @@ func TestCLIErrorsNeverQuotePlainKeysOrValues(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	config := "[tools]\ngo = \"1.27.3\"\n"
+	config := "[tools]\ngo = \"1.27.5\"\n"
 	for _, name := range []string{"bootstrap", "lint", "format", "format:check", "test", "build"} {
 		config += "[tasks.\"repo:" + name + "\"]\nrun = \"echo checked\"\n"
 	}

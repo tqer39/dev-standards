@@ -11,7 +11,7 @@ func projectFixture(t *testing.T) (*Tree, Request) {
 	t.Helper()
 	tree := fixture(t)
 	var config strings.Builder
-	config.WriteString("[tools]\ngo = \"1.27.3\"\n")
+	config.WriteString("[tools]\ngo = \"1.27.5\"\n")
 	for _, name := range []string{"bootstrap", "lint", "format", "format:check", "test", "build"} {
 		config.WriteString("[tasks.\"repo:" + name + "\"]\nrun = \"echo checked\"\n")
 	}
@@ -59,7 +59,7 @@ func TestMiseProjectAdoptReplayAndFailure(t *testing.T) {
 	}
 	write(t, tree.Root, ".standards/tasks.standards.toml", tasks)
 	source := read(t, tree.Root, ".standards/mise.project.toml")
-	write(t, tree.Root, ".standards/mise.project.toml", strings.Replace(source, "1.27.3", "1.27.4", 1))
+	write(t, tree.Root, ".standards/mise.project.toml", strings.Replace(source, "1.27.5", "1.27.6", 1))
 	if _, err := tree.Plan(Request{Mode: "reapply"}); err == nil {
 		t.Fatal("implicit tool update accepted")
 	}
@@ -95,7 +95,7 @@ func TestMiseProjectRejectsIncompleteTasksAndFloatingTools(t *testing.T) {
 			return strings.Replace(s, "[tasks.\"repo:test\"]", "[tasks.\"repo:test\"]\noutputs = [\"cached\"]", 1)
 		},
 		func(s string) string { return strings.Replace(s, "repo:build", "other:build", 1) },
-		func(s string) string { return strings.Replace(s, "1.27.3", "latest", 1) },
+		func(s string) string { return strings.Replace(s, "1.27.5", "latest", 1) },
 		func(s string) string { return strings.Replace(s, "run = \"echo checked\"", "run = \"\"", 1) },
 	} {
 		tree, req := projectFixture(t)

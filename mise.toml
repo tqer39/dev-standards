@@ -3,7 +3,7 @@
 npm.package_manager = "npm"
 
 [tools]
-go = "1.27.4"
+go = "1.27.5"
 node = "26.13.1"
 "npm:markdownlint-cli2" = "0.24.2"
 "npm:cspell" = "10.5.2"

@@ -17,9 +17,9 @@ func companionFixture(t *testing.T) (*Tree, Request) {
 	req.Instructions = ""
 	req.InstructionLanguage = "en"
 	req.CompanionsPath = "companions.json"
-	write(t, tree.Root, "mise.toml", "[tools]\nnode=\"24.21.0\"\ngo=\"1.27.3\"\n")
+	write(t, tree.Root, "mise.toml", "[tools]\nnode=\"24.21.0\"\ngo=\"1.27.5\"\n")
 	write(t, tree.Root, "companions.json", `[{"path":"harness","profile":"go","verifyTask":"project:verify:harness"},{"path":"apple","profile":"swift","verifyTask":"project:verify:apple"}]`)
-	write(t, tree.Root, "harness/go.mod", "module example.com/harness\n\ngo 1.27.3\n")
+	write(t, tree.Root, "harness/go.mod", "module example.com/harness\n\ngo 1.27.5\n")
 	write(t, tree.Root, "apple/Package.swift", "// swift-tools-version: 6.0\n")
 	write(t, tree.Root, ".standards/tasks.project.toml", "[\"project:verify:harness\"]\nrun='echo harness'\n[\"project:verify:apple\"]\nrun='echo apple'\n")
 	return tree, req

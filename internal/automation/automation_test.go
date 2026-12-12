@@ -272,7 +272,7 @@ func TestFleetUpdatesSourceAndProjectWithoutHumanApproval(t *testing.T) {
 	project := filepath.Join(root, "project")
 	remote := filepath.Join(root, "project.git")
 	bare(t, remote)
-	put(t, project, "go.mod", "module example.com/application\n\ngo 1.27.3\n")
+	put(t, project, "go.mod", "module example.com/application\n\ngo 1.27.5\n")
 	put(t, project, "main.go", "package main\n\nfunc main() {}\n")
 	put(t, project, "decision.md", "# 言語選定\n\n## 要件\n\n複数の OS で動作する CLI を開発する。\n\n## 候補\n\nGo と Python を配布方法から比較する。\n\n## 選定理由\n\nGo を採用し単体バイナリを配布する。\n")
 	runGit(t, project, "init", "--quiet", "-b", "main")
@@ -790,7 +790,7 @@ func TestProjectInstructionOwnership(t *testing.T) {
 		t.Run("mode="+mode, func(t *testing.T) {
 			dir := t.TempDir()
 			runGit(t, dir, "init", "--quiet")
-			put(t, dir, "go.mod", "module example.com/project\n\ngo 1.27.3\n")
+			put(t, dir, "go.mod", "module example.com/project\n\ngo 1.27.5\n")
 			put(t, dir, "decision.md", "# 言語選定\n\n## 要件\n\n複数の OS で動作する CLI を開発する。\n\n## 候補\n\nGo と Python を配布方法から比較する。\n\n## 選定理由\n\nGo を採用し単体バイナリを配布する。\n")
 			tree, err := engine.Open(dir)
 			if err != nil {
@@ -845,7 +845,7 @@ func TestProjectInstructionOwnership(t *testing.T) {
 func TestProjectGuardAllowsClaudeCodeOutputs(t *testing.T) {
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--quiet")
-	put(t, dir, "go.mod", "module example.com/project\n\ngo 1.27.3\n")
+	put(t, dir, "go.mod", "module example.com/project\n\ngo 1.27.5\n")
 	put(t, dir, "decision.md", "# 言語選定\n\n## 要件\n\n複数の OS で動作する CLI を開発する。\n\n## 候補\n\nGo と Python を配布方法から比較する。\n\n## 選定理由\n\nGo を採用し単体バイナリを配布する。\n")
 	tree, err := engine.Open(dir)
 	if err != nil {
@@ -876,7 +876,7 @@ func TestProjectGuardAllowsClaudeCodeOutputs(t *testing.T) {
 func TestProjectGuardAllowsVersionLagWorkflow(t *testing.T) {
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--quiet")
-	put(t, dir, "go.mod", "module example.com/project\n\ngo 1.27.3\n")
+	put(t, dir, "go.mod", "module example.com/project\n\ngo 1.27.5\n")
 	put(t, dir, "decision.md", "# 言語選定\n\n## 要件\n\n複数の OS で動作する CLI を開発する。\n\n## 候補\n\nGo と Python を配布方法から比較する。\n\n## 選定理由\n\nGo を採用し単体バイナリを配布する。\n")
 	tree, err := engine.Open(dir)
 	if err != nil {
@@ -908,7 +908,7 @@ func TestPrepareShowsAppliedVersionOnlyAfterCheck(t *testing.T) {
 	t.Setenv("DEV_STANDARDS_MAINTENANCE", "")
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--quiet")
-	put(t, dir, "go.mod", "module example.com/project\n\ngo 1.27.3\n")
+	put(t, dir, "go.mod", "module example.com/project\n\ngo 1.27.5\n")
 	put(t, dir, "decision.md", "# 言語選定\n\n## 要件\n\n複数の OS で動作する CLI を開発する。\n\n## 候補\n\nGo と Python を配布方法から比較する。\n\n## 選定理由\n\nGo を採用し単体バイナリを配布する。\n")
 	tree, err := engine.Open(dir)
 	if err != nil {
@@ -967,7 +967,7 @@ func TestProjectPreparesFreshCloneAndStopsOnBootstrapFailure(t *testing.T) {
 			project := filepath.Join(root, "project")
 			remote := filepath.Join(root, "project.git")
 			bare(t, remote)
-			put(t, project, "go.mod", "module example.com/probe\n\ngo 1.27.3\n")
+			put(t, project, "go.mod", "module example.com/probe\n\ngo 1.27.5\n")
 			put(t, project, "main.go", "package main\nfunc main() {}\n")
 			put(t, project, "decision.md", "# 言語\n\n## 要件\n\n複数 OS の CLI。\n\n## 候補\n\nGo と Python。\n\n## 選定理由\n\nGo の単体配布。\n")
 			runGit(t, project, "init", "--quiet", "-b", "main")
@@ -1029,7 +1029,7 @@ func TestResumeRolloutKeepsValidatedSourceUntilProjectsFinish(t *testing.T) {
 			project := filepath.Join(root, "project")
 			remote := filepath.Join(root, "project.git")
 			bare(t, remote)
-			put(t, project, "go.mod", "module example.com/resume\n\ngo 1.27.3\n")
+			put(t, project, "go.mod", "module example.com/resume\n\ngo 1.27.5\n")
 			put(t, project, "main.go", "package main\n\nfunc main() {}\n")
 			put(t, project, "decision.md", "# 言語\n\n## 要件\n\n複数 OS の CLI。\n\n## 候補\n\nGo と Python。\n\n## 選定理由\n\nGo の単体配布。\n")
 			runGit(t, project, "init", "--quiet", "-b", "main")
@@ -1392,7 +1392,7 @@ func TestUnchangedSourceIsCheckpointedBeforeProjectVerification(t *testing.T) {
 	project := filepath.Join(root, "project")
 	remote := filepath.Join(root, "project.git")
 	bare(t, remote)
-	put(t, project, "go.mod", "module example.com/checkpoint\n\ngo 1.27.3\n")
+	put(t, project, "go.mod", "module example.com/checkpoint\n\ngo 1.27.5\n")
 	put(t, project, "main.go", "package main\n\nfunc main() {}\n")
 	put(t, project, "decision.md", "# 言語\n\n## 要件\n\n複数 OS の CLI。\n\n## 候補\n\nGo と Python。\n\n## 選定理由\n\nGo の単体配布。\n")
 	runGit(t, project, "init", "--quiet", "-b", "main")
@@ -1511,7 +1511,7 @@ func TestPrepareNeverRecordsBrokenInputValues(t *testing.T) {
 	t.Setenv("DEV_STANDARDS_MAINTENANCE", "")
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--quiet")
-	put(t, dir, "go.mod", "module example.com/project\n\ngo 1.27.3\n")
+	put(t, dir, "go.mod", "module example.com/project\n\ngo 1.27.5\n")
 	put(t, dir, "decision.md", "# 言語選定\n\n## 要件\n\n複数の OS で動作する CLI を開発する。\n\n## 候補\n\nGo と Python を配布方法から比較する。\n\n## 選定理由\n\nGo を採用し単体バイナリを配布する。\n")
 	tree, err := engine.Open(dir)
 	if err != nil {
@@ -1557,7 +1557,7 @@ func TestPrepareNeverRecordsPlainKeysOrValues(t *testing.T) {
 	t.Setenv("DEV_STANDARDS_MAINTENANCE", "")
 	dir := t.TempDir()
 	runGit(t, dir, "init", "--quiet")
-	config := "[tools]\ngo = \"1.27.3\"\n"
+	config := "[tools]\ngo = \"1.27.5\"\n"
 	for _, name := range []string{"bootstrap", "lint", "format", "format:check", "test", "build"} {
 		config += "[tasks.\"repo:" + name + "\"]\nrun = \"echo checked\"\n"
 	}
