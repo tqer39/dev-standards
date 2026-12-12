@@ -176,9 +176,10 @@ Windows の実行ファイル名は `dev-standards.exe`、他の OS では `dev-
 
 この節は dev-standards 本体の手順です。利用先の更新は、これまでどおり各利用先で PR を作ります。
 
-1. 本体の変更は PR を作らず `main` に直接コミットして push します。push で CI（`ci.yml`）が走ります。
+1. 本体の変更は PR を作らず `main` に直接コミットします。push する前に、手元の変更（`origin/main..HEAD`）を敵対的レビュー（開発レビュー番、または Codex のレビュー）に通し、止める指摘がなくなってから push します。
+   push で CI（`ci.yml`）が走ります。`main` の CI（`workflow-result`）が通ることを確かめ、通らなければ直すコミットを足します。
 2. 公開する区切りで、`assets.go` の `Version` を次の版に上げたコミットを `main` に push します。
-3. そのコミットの CI が成功したら、`mise run release -- vX.Y.Z` で tag と GitHub Release を作ります。
+3. `mise run release -- vX.Y.Z` で tag と GitHub Release を作ります。CI の成功は `release` が確かめます。
 4. 利用先はその版（`.standards/lock.json` の版、`go run ...@vX.Y.Z`）に固定し、利用先ごとの PR で更新します。
 
 Renovate による依存更新の PR は、従来どおり CI の成功を確認してマージします。
@@ -201,14 +202,15 @@ CI が走行中なら、終わるまで待ちます。待つ上限は `RELEASE_C
 確認の後、確かめたコミットの SHA をそのまま origin の軽量 tag として push し、origin の tag がそのコミットを指すことを確かめます。
 ローカルの tag は作りません。続けて、前の tag からのコミット一覧をリリースノートにして GitHub Release を作ります。
 最後に `proxy.golang.org` の `@v/vX.Y.Z.info` が 200 を返し、`go run github.com/tqer39/dev-standards/cmd/dev-standards@vX.Y.Z version` が
-その版を返すことを確かめます。反映を待つ上限は `RELEASE_PROXY_TIMEOUT`（既定 900 秒）で、curl と go の実行時間を含みます。
+その版を返すことを確かめます。反映を待つ上限は `RELEASE_PROXY_TIMEOUT`（既定 900 秒）で、Go の場所を決める処理と curl・go の実行時間を含みます。
 
 途中で止まった場合は、同じコマンドを再実行します。tag が push 済みなら、その tag が指すコミットの版と CI を確かめ直し、
 未作成の Release と公開の確認から続けます。`--dry-run` でも、どこから再開するかを表示します。
 
 push 済みの tag は、コミットを直接指す軽量 tag だけを再開の対象にし、注釈付き tag やコミット以外を指す tag なら止まります。
 既存の Release も、対象の tag が一致し、draft でも prerelease でもないときだけ公開済みとみなします。それ以外なら止まるので、GitHub で直してから再実行します。
-`GH_REPO` を指定した場合も、git の origin と同じリポジトリでなければ止まります。
+origin の取得先と送信先は、pushurl や `url.<base>.insteadOf`・`pushInsteadOf` の書き換えを反映した URL をすべて調べます。
+1 つでも別のリポジトリなら、tag を送る前に止まります。`GH_REPO` を指定した場合は、そのすべてが `GH_REPO` と一致する必要があります。
 
 手順の本体 `scripts/release.sh` はリポジトリに依存せず、macOS 標準の Bash 3.2 でも動きます。
 `mise run release:test`（`check` に含む）は、gh のスタブとローカルの bare リポジトリで確認・公開・再開・停止の各経路を、macOS では `/bin/bash` 3.2 と UTF-8 の locale で確かめます。

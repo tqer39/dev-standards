@@ -16,14 +16,19 @@ cd "$(git rev-parse --show-toplevel)"
 module="$(sed -n 's/^module \(.*\)$/\1/p' go.mod)"
 package="${module}/$2"
 timeout="${RELEASE_PROXY_TIMEOUT:-900}"
-# mise の shim は作業ディレクトリで版を選ぶので、移動前に Go の実体を決める。
-goexe="$(go env GOROOT)/bin/go"
 
 info() {
   echo "release: $*"
 }
 
 deadline_start "${timeout}"
+# mise の shim は作業ディレクトリで版を選ぶので、移動前に Go の実体を決める。これも期限の中で行う。
+goroot="$(run_until_deadline go env GOROOT)" || {
+  echo "release: 中止: Go の場所を ${timeout} 秒以内に決められない" >&2
+  exit 1
+}
+goexe="${goroot}/bin/go"
+
 wait_or_fail() {
   if [ "$(deadline_remaining)" -le 0 ]; then
     echo "release: 中止: $1 が ${timeout} 秒以内に確認できない。時間をおいて再実行する" >&2

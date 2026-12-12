@@ -45,9 +45,7 @@ git_quiet() {
 git_quiet init --bare "${root}/origin.git"
 git_quiet clone "${root}/origin.git" "${root}/work"
 cd "${root}/work"
-# release.sh は origin が GitHub のリポジトリであることを求めるので、GitHub の URL をローカルの bare リポジトリへ読み替える。
-git config remote.origin.url https://github.com/owner/repo
-git config "url.${root}/origin.git.insteadOf" https://github.com/owner/repo
+git_quiet init --bare "${root}/evil.git"
 commit_version() {
   echo "$1" >VERSION
   git add VERSION
@@ -62,6 +60,7 @@ commit_version 0.0.2
 # shellcheck disable=SC2016
 run_release() {
   env PATH="${root}/bin:${PATH}" LC_ALL="${utf8_locale}" LANG="${utf8_locale}" GH_REPO="${TEST_GH_REPO:-owner/repo}" \
+    RELEASE_TEST_REMOTE_URL="${root}/origin.git" RELEASE_TEST_REMOTE_REPO=owner/repo \
     STUB_STATE="${root}" RELEASE_VERSION_CMD='git show "$1:VERSION"' RELEASE_VERIFY_CMD='echo "verified $1"' \
     "${test_bash}" "${script}" "$@" 2>&1
 }
@@ -147,6 +146,49 @@ expect "コミット以外を指す tag" 1 "コミット以外" -- v0.0.5
 git switch -q -c other
 expect "main 以外のブランチ" 1 "main ブランチで実行する" -- v0.0.9
 git switch -q main
+
+# origin の送信先・取得先の書き換え。どれも tag を送らずに止まり、別のリポジトリへ何も送らない。
+commit_version 0.0.7
+expect_no_tag_sent() {
+  if [ -n "$(git ls-remote --tags "${root}/evil.git")" ] || [ -n "$(remote_tag v0.0.7)" ]; then
+    echo "FAIL: $1 で tag が送られた"
+    failures=$((failures + 1))
+  fi
+}
+git config remote.origin.pushurl "${root}/evil.git"
+expect "別のリポジトリへの pushurl" 1 "origin の取得先・送信先" -- v0.0.7
+expect_no_tag_sent "別のリポジトリへの pushurl"
+git config --add remote.origin.pushurl "${root}/origin.git"
+expect "複数の pushurl の 1 つが別のリポジトリ" 1 "origin の取得先・送信先" -- v0.0.7
+expect_no_tag_sent "複数の pushurl"
+git config --unset-all remote.origin.pushurl
+git config "url.${root}/evil.git.pushInsteadOf" "${root}/origin.git"
+expect "pushInsteadOf による書き換え" 1 "origin の取得先・送信先" -- v0.0.7
+expect_no_tag_sent "pushInsteadOf"
+git config --unset "url.${root}/evil.git.pushInsteadOf"
+git config "url.${root}/evil.git.insteadOf" "${root}/origin.git"
+expect "insteadOf による書き換え" 1 "origin の取得先・送信先" -- v0.0.7
+expect_no_tag_sent "insteadOf"
+git config --unset "url.${root}/evil.git.insteadOf"
+expect "書き換えを外した後の公開" 0 "verified v0.0.7" -- v0.0.7
+
+# release-verify-go.sh は、Go の場所を決める処理も期限の中で行う。
+mkdir -p "${root}/gobin" "${root}/gomod"
+printf '#!/bin/sh\nsleep 5\n' >"${root}/gobin/go"
+chmod +x "${root}/gobin/go"
+git_quiet init "${root}/gomod"
+echo "module example.com/m" >"${root}/gomod/go.mod"
+started=$(date +%s)
+out="$(cd "${root}/gomod" && env PATH="${root}/gobin:${PATH}" RELEASE_PROXY_TIMEOUT=1 \
+  "${test_bash}" "$(dirname "${script}")/release-verify-go.sh" v0.0.1 cmd/m 2>&1)" && status=0 || status=$?
+if [ "${status}" -eq 0 ] || [[ "${out}" != *"Go の場所を 1 秒以内に決められない"* ]]; then
+  echo "FAIL: 遅い go env の上限（終了コード ${status}）"
+  printf '%s\n' "${out}" | sed 's/^/  /'
+  failures=$((failures + 1))
+else
+  echo "ok: 遅い go env の上限"
+fi
+expect_within "遅い go env の上限" 3 "${started}"
 
 # shellcheck disable=SC2016
 echo "release-test: bash=$("${test_bash}" -c 'echo "${BASH_VERSION}"') locale=${utf8_locale}"

@@ -64,12 +64,27 @@ version="${tag#v}"
 
 gh auth status >/dev/null 2>&1 || fail "gh が認証されていない（gh auth login）"
 # git の origin と gh が操作するリポジトリが食い違うと、確かめていないリポジトリに公開しうる。
-origin_url="$(git config --get remote.origin.url)" || fail "origin が設定されていない"
-origin_repo="$(echo "${origin_url}" | sed -n -E 's#^(https://|ssh://git@|git@)github\.com[:/]([^/]+/[^/]+)$#\2#p' | sed 's#\.git$##')"
-[ -n "${origin_repo}" ] || fail "origin が GitHub のリポジトリではない: ${origin_url}"
-repo="${GH_REPO:-${origin_repo}}"
+# 取得先と送信先は、pushurl、url.<base>.insteadOf・pushInsteadOf の書き換えを反映した URL を
+# すべて調べ、1 つでも別のリポジトリなら止める。tag の送信は取り消せないため。
 lower() { echo "$1" | tr '[:upper:]' '[:lower:]'; }
-[ "$(lower "${repo}")" = "$(lower "${origin_repo}")" ] || fail "GH_REPO（${repo}）が origin（${origin_repo}）と一致しない"
+repo_of_url() {
+  # RELEASE_TEST_REMOTE_URL はテスト専用。ローカルの bare リポジトリを RELEASE_TEST_REMOTE_REPO とみなす。
+  if [ -n "${RELEASE_TEST_REMOTE_URL:-}" ] && [ "$1" = "${RELEASE_TEST_REMOTE_URL}" ]; then
+    echo "${RELEASE_TEST_REMOTE_REPO:?}"
+    return 0
+  fi
+  echo "$1" | sed -n -E 's#^(https://([^@/]+@)?|ssh://git@|git@)github\.com[:/]([^/]+/[^/]+)$#\3#p' | sed -E 's#(\.git)?/?$##'
+}
+origin_fetch_urls="$(git remote get-url --all origin)" || fail "origin が設定されていない"
+origin_push_urls="$(git remote get-url --push --all origin)" || fail "origin の送信先を取得できない"
+repo="${GH_REPO:-}"
+for url in ${origin_fetch_urls} ${origin_push_urls}; do
+  url_repo="$(repo_of_url "${url}")"
+  [ -n "${url_repo}" ] || fail "origin の取得先・送信先に GitHub のリポジトリでない URL がある: ${url}"
+  [ -n "${repo}" ] || repo="${url_repo}"
+  [ "$(lower "${url_repo}")" = "$(lower "${repo}")" ] ||
+    fail "origin の取得先・送信先（${url}）が ${repo} と一致しない（GH_REPO、pushurl、insteadOf・pushInsteadOf を確認する）"
+done
 
 # tag は取得しない。dry-run を含めてローカルの tag を作らないため。
 git fetch --quiet --no-tags origin main || fail "origin から main を取得できない"
@@ -206,6 +221,8 @@ fi
 pushed="$(remote_tag_commit "${tag}")"
 if [ -z "${pushed}" ]; then
   # ローカルの tag を介さず、確かめたコミットの SHA をそのまま origin の tag にする。
+  # 送信先の URL は直前に確かめ直す。URL を直接指定しても同じ書き換えがかかるため、送信は origin へ行う。
+  [ "$(git remote get-url --push --all origin)" = "${origin_push_urls}" ] || fail "origin の送信先が確認後に変わった"
   git push origin "${target}:refs/tags/${tag}"
   info "tag ${tag} を push した"
   pushed="$(remote_tag_commit "${tag}")"
