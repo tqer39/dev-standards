@@ -97,8 +97,21 @@ func TestSharedGuidanceDeliveryRollbackAndConflict(t *testing.T) {
 }
 
 func TestSharedGuidanceUpgradeFromPreviousGuidance(t *testing.T) {
+	type upgradeCase struct {
+		name, rule, version, localSettings string
+	}
+	roadmapLocal := "# 利用先の進捗設定\n\n利用先固有の roadmap の取り組み。\n"
+	cases := []upgradeCase{}
 	for _, rule := range []string{"PROCESS-PROJECT-TRACKING", "PROCESS-AI-DISCLOSURE", "PROCESS-JAPANESE-WRITING", "PROCESS-WORKTREE", "CORE-TYPESCRIPT-TSRS", "CORE-DEPENDABOT-ALERTS"} {
-		t.Run(rule, func(t *testing.T) {
+		cases = append(cases, upgradeCase{rule, rule, "0.4.18", roadmapLocal})
+	}
+	// v0.4.50 の Linear 版から更新し、旧 Linear の固有文書が残る利用先。
+	// 固有文書は書き換えず、管理先の優先順位と止める条件を共通ルールで配る。
+	cases = append(cases, upgradeCase{"PROCESS-PROJECT-TRACKING/legacy-linear-local", "PROCESS-PROJECT-TRACKING", "0.4.50",
+		"# Linear によるプロジェクト管理\n\n| 管理先 | Linear |\n| 状態 | `Todo` → `In Progress` → `In Review` → `Done` |\n"})
+	for _, tc := range cases {
+		rule := tc.rule
+		t.Run(tc.name, func(t *testing.T) {
 			tree := adoptWithAutomation(t)
 			path := ".standards/rules.md"
 			shared := read(t, tree.Root, path)
@@ -113,7 +126,7 @@ func TestSharedGuidanceUpgradeFromPreviousGuidance(t *testing.T) {
 				// 旧版の管理先（Linear）が残る更新を、ルール未導入からの更新と区別して確かめる。
 				before += "\n## PROCESS-PROJECT-TRACKING\n\nLinear Issue に作業の状態と根拠を残す\n\n作業開始・進捗・終了時に Linear を更新する。\n"
 			}
-			localSettings := "# 利用先の進捗設定\n\n利用先固有の roadmap の取り組み。\n"
+			localSettings := tc.localSettings
 			write(t, tree.Root, "docs/project-management.md", localSettings)
 			write(t, tree.Root, path, before)
 			var lock Lock
@@ -128,7 +141,7 @@ func TestSharedGuidanceUpgradeFromPreviousGuidance(t *testing.T) {
 			if err := bundle.Decode([]byte(read(t, tree.Root, ".standards/repository.yml")), "repository", &manifest); err != nil {
 				t.Fatal(err)
 			}
-			lock.Version = "0.4.18"
+			lock.Version = tc.version
 			lock.Bundle = strings.Repeat("a", 64)
 			state.Bundle = lock.Bundle
 			state.Files[path] = file(before)
@@ -184,6 +197,10 @@ func assertRoadmapTrackingGuidance(t *testing.T, shared string) {
 	for _, want := range []string{
 		"tqer39/roadmap", "Claude・Codex・Orca", "コードを書く作業", "`AGENTS.md`",
 		"Linear や GitHub Projects には書かない", "`review_required`", "v<version>", "固有設定",
+		"Linear や GitHub Projects には書かないことは、このルールが優先する",
+		"取り組みとの対応と完了条件にだけ適用する",
+		"旧管理先（Linear や GitHub Projects）だけを書いた固有文書が残っている場合",
+		"確かめられなければ roadmap も旧管理先も更新せず",
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("roadmap の運用要件が配布されていない: %s", want)
