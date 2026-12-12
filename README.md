@@ -54,13 +54,14 @@ rulesync を使う利用先では、`CLAUDE.md` を rulesync の出力として�
 所有範囲外の変更として拒否し、その利用先の保守を失敗として記録します。
 自律保守のエージェントの切り替えは [自律保守](docs/autonomous-maintenance.md) を参照してください。
 
-## Issue と横断 Projects による進捗管理
+## Linear による進捗管理
 
-主担当のエージェントが作業開始・進捗・終了時に Issue と横断 Project を更新する手順を共通ルールとして配布します。
+Claude・Codex・Orca の主担当エージェントが作業開始・進捗・終了時に Linear Issue を更新する手順を共通ルールとして配布します。
 自律保守または rulesync の共通指示の入口を導入した利用先に、`.standards/rules.md` として届きます。
-Issue には受入条件、日時、検証結果、残条件を残し、Project の Status と日付で全体を確認します。
-設定と初回確認は [横断プロジェクト管理](docs/project-management.md) を参照してください。
-GitHub への更新はエージェントが行い、`check` と `verify` は更新済みとは判定せず `review_required` と報告します。
+コードを書く作業やプロジェクトとして管理が必要な作業を、リポジトリに対応する Linear プロジェクトで追跡します。
+Issue には実行環境ラベル、受入条件、検証結果、残条件を残し、依存関係と親子関係を設定します。
+設定と初回確認は [Linear によるプロジェクト管理](docs/project-management.md) を参照してください。
+Linear への更新はエージェントが行い、`check` と `verify` は更新済みとは判定せず `review_required` と報告します。
 
 ## AI が実装した PR の明示
 
