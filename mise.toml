@@ -41,7 +41,7 @@ run = "go test -race -short ./..."
 run = "go build -o bin/ ./cmd/dev-standards"
 
 [tasks.check]
-depends = ["lint", "format:check", "test", "build"]
+depends = ["lint", "format:check", "test", "release:test", "build"]
 
 [tasks."catalog:check"]
 run = "go run ./cmd/dev-standards catalog"
@@ -87,3 +87,27 @@ run = "go run ./cmd/dev-standards prepare"
 
 [tasks."standards:finish"]
 run = "go run ./cmd/dev-standards finish"
+
+[tasks.release]
+description = "main の HEAD を検証して tag と GitHub Release を作り、Go の proxy への反映を確かめる"
+# 共通の手順は scripts/release.sh に置き、dev-standards 固有の部分だけを env で渡す。
+# 途中で止まったら同じ引数で再実行すると続きから進む。
+usage = '''
+arg "<version>" help="公開する版（vX.Y.Z）"
+flag "--dry-run" help="確認だけを行い、tag と Release を作らない"
+'''
+shell = "bash -c"
+env.RELEASE_CI_WORKFLOW = "ci.yml"
+env.RELEASE_CI_JOB = "workflow-result"
+# 版は tag から決まらず、assets.go の Version を CLI に埋め込む。
+env.RELEASE_VERSION_CMD = '''git show "$1:assets.go" | sed -n 's/^const Version = "\(.*\)"$/\1/p''''
+env.RELEASE_VERIFY_CMD = 'scripts/release-verify-go.sh "$1" cmd/dev-standards'
+run = '''
+args=("${usage_version?}")
+if [ "${usage_dry_run:-false}" = true ]; then args+=(--dry-run); fi
+scripts/release.sh "${args[@]}"
+'''
+
+[tasks."release:test"]
+# GitHub に触れず、gh のスタブとローカルの bare リポジトリで release.sh を確かめる。macOS では /bin/bash 3.2 で実行する。
+run = "bash scripts/release-test.sh"

@@ -172,6 +172,58 @@ Windows の実行ファイル名は `dev-standards.exe`、他の OS では `dev-
 利用先では、この実行ファイルが PATH から見つかる状態にしてください。
 `go install ./cmd/dev-standards` で Go のインストール先へ配置する方法も使えます。
 
+## dev-standards 本体の更新と公開
+
+この節は dev-standards 本体の手順です。利用先の更新は、これまでどおり各利用先で PR を作ります。
+
+1. 本体の変更は PR を作らず `main` に直接コミットします。push する前に、手元の変更（`origin/main..HEAD`）を敵対的レビュー（開発レビュー番、または Codex のレビュー）に通し、止める指摘がなくなってから push します。
+   push で CI（`ci.yml`）が走ります。`main` の CI（`workflow-result`）が通ることを確かめ、通らなければ直すコミットを足します。
+2. 公開する区切りで、`assets.go` の `Version` を次の版に上げたコミットを `main` に push します。
+3. `mise run release -- vX.Y.Z` で tag と GitHub Release を作ります。CI の成功は `release` が確かめます。
+4. 利用先はその版（`.standards/lock.json` の版、`go run ...@vX.Y.Z`）に固定し、利用先ごとの PR で更新します。
+
+Renovate による依存更新の PR は、従来どおり CI の成功を確認してマージします。
+
+```sh
+mise run release -- v0.4.53 --dry-run  # 確認だけを行い、tag と Release は作らない
+mise run release -- v0.4.53
+```
+
+`release` は tag を作る前に、次をすべて確認します。tag は ruleset により付け替えも削除もできません。
+
+- 版が `vX.Y.Z` の形式で、origin の最新の tag より新しいこと
+- `main` ブランチにいて、作業ツリーに未コミットの変更がなく、`git fetch` 後の HEAD が `origin/main` と一致すること
+- `assets.go` の `Version` が版と一致すること（版は tag から自動では決まらず、この定数を CLI に埋め込みます）
+- 対象コミットに対する `ci.yml` の push の実行で、`workflow-result` が `success` であること
+
+CI が走行中なら、終わるまで待ちます。待つ上限は `RELEASE_CI_TIMEOUT`（既定 2700 秒）で、gh の実行時間も含めて超えたら止まります。
+実行がない、または失敗・取り消しで終わった場合は止まります。
+
+確認の後、確かめたコミットの SHA をそのまま origin の軽量 tag として push し、origin の tag がそのコミットを指すことを確かめます。
+ローカルの tag は作りません。続けて、前の tag からのコミット一覧をリリースノートにして GitHub Release を作ります。
+最後に `proxy.golang.org` の `@v/vX.Y.Z.info` が 200 を返し、`go run github.com/tqer39/dev-standards/cmd/dev-standards@vX.Y.Z version` が
+その版を返すことを確かめます。反映を待つ上限は `RELEASE_PROXY_TIMEOUT`（既定 900 秒）で、Go の場所を決める処理と curl・go の実行時間を含みます。
+
+途中で止まった場合は、同じコマンドを再実行します。tag が push 済みなら、その tag が指すコミットの版と CI を確かめ直し、
+未作成の Release と公開の確認から続けます。`--dry-run` でも、どこから再開するかを表示します。
+
+push 済みの tag は、コミットを直接指す軽量 tag だけを再開の対象にし、注釈付き tag やコミット以外を指す tag なら止まります。
+既存の Release も、対象の tag が一致し、draft でも prerelease でもないときだけ公開済みとみなします。それ以外なら止まるので、GitHub で直してから再実行します。
+origin の取得先と送信先は、pushurl や `url.<base>.insteadOf`・`pushInsteadOf` の書き換えを反映した URL をすべて調べます。
+1 つでも別のリポジトリなら、tag を送る前に止まります。`GH_REPO` を指定した場合は、そのすべてが `GH_REPO` と一致する必要があります。
+
+手順の本体 `scripts/release.sh` はリポジトリに依存せず、macOS 標準の Bash 3.2 でも動きます。
+`mise run release:test`（`check` に含む）は、gh のスタブとローカルの bare リポジトリで確認・公開・再開・停止の各経路を、macOS では `/bin/bash` 3.2 と UTF-8 の locale で確かめます。
+
+dev-standards 固有の部分は `mise.toml` の `release` タスクの `env` で渡します。
+
+| 環境変数 | dev-standards の値 | 省略時 |
+| --- | --- | --- |
+| `RELEASE_CI_WORKFLOW`・`RELEASE_CI_JOB` | `ci.yml`・`workflow-result` | 同じ値 |
+| `RELEASE_VERSION_CMD` | `assets.go` の `Version` を読む | 版の埋め込みを確かめない |
+| `RELEASE_PUBLISH_CMD` | 指定しない | `gh release create` で作る |
+| `RELEASE_VERIFY_CMD` | `scripts/release-verify-go.sh`（proxy と `go run`） | 公開後の確認を省く |
+
 ## 自律保守を含む初回導入
 
 初回以降の保守を自動化する場合は、[ホスト設定と onboard](docs/autonomous-maintenance.md) を使用します。
