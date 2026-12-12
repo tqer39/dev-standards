@@ -1,6 +1,6 @@
 # 秘密の値とデプロイの流れを決まった名前と置き場所で扱う
 
-<!-- cspell:words tqer -->
+<!-- cspell:words tqer kazokubi quilna -->
 
 プロダクトの秘密の値（API トークン、OAuth の client secret、webhook の URL など）と、
 それを使うデプロイの流れを、決まった名前と置き場所で扱う。
@@ -57,16 +57,28 @@ Private vault はサービスアカウントに権限を付けられないので
 | 1Password と手元の準備（vault、サービスアカウント、キーチェーン、secrets-ops の environment） | private の専用リポジトリ `tqer39/secrets-ops` の mise タスク |
 | 1Password からプロダクトへの Sync のワークフロー | `tqer39/secrets-ops` |
 | GitHub の設定（リポジトリ、ruleset、environment、variables） | terraform-github |
-| Cloudflare と Discord のリソース | 各プロダクトの `infra/` |
+| Discord のチャンネルと webhook | `tqer39/secrets-ops` の mise タスク、または人の操作 |
+| Cloudflare のリソース | 各プロダクトの `infra/` |
+
+Discord のチャンネルと webhook は、各プロダクトの `infra/` では作らない。
+管理用ボットのトークンは `shared-secrets` にあり、プロダクトのサービスアカウントは読めないため。
+作ったあとは、webhook の URL だけを `<product>-secrets` に入れる。
 
 dev-standards はこの決まりだけを配り、上の実行物を持たない。
 権限の強い処理を、公開リポジトリや自律保守の生成物に載せない。
 
 ## デプロイで使う値
 
-- Sync のワークフローは、プロダクトのサービスアカウントで `<product>-secrets` を読み、
-  プロダクトのリポジトリの GitHub Secrets と Worker の secret に入れる。
+- Sync のワークフローは、プロダクトのサービスアカウントで `<product>-secrets` を読み、次の 2 つの配布先に入れる。
   プロダクトのリポジトリに入るのは、Sync が入れた値（Cloudflare のトークンなど）だけとする。
+
+  | 配布先 | 入れる値の例 | 入れない値 |
+  | --- | --- | --- |
+  | CI 用（プロダクトのリポジトリの GitHub Secrets） | Cloudflare のデプロイ用トークン | Worker の実行時の値 |
+  | Worker の実行時用（Worker の secret） | OAuth の client secret、Cookie の署名の鍵 | Cloudflare のデプロイ用トークン |
+
+- 配布先ごとに入れてよいキーを、secrets-ops の一覧で名前だけで決める。
+  Sync は一覧にないキーを入れない。1 つのキーを両方の配布先に入れない。
 - 値は secrets-ops の Sync で入れる。手で GitHub Secrets や Worker の secret に貼らない。
   1Password の値を変えたら Sync を流す。
 - Sync が GitHub Secrets や Worker の secret を書く資格情報は、プロダクトのサービスアカウントが届かない場所に分ける。
@@ -90,6 +102,12 @@ dev-standards はこの決まりだけを配り、上の実行物を持たない
 2. secrets-ops の一覧で写しを持つプロダクトを確かめ、そのすべての `<product>-secrets` の写しを更新する。
 3. 各プロダクトの Sync を流し、成功したことを確かめる。
 4. すべてのプロダクトで確かめたあとで、古い値を失効させる。
+
+## 既存のプロダクトの移行
+
+リポジトリに 1Password のトークンを置き、デプロイで 1Password から直接読んでいる既存のプロダクト（kazokubi、quilna）は、
+secrets-ops の Sync が動いてから、この決まりに移す。
+それまでは今の形のままでよい。移行は各プロダクトの担当が行う。
 
 ## 人が残る手順
 

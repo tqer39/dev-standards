@@ -126,12 +126,15 @@ medium と low の 30 日を超える待機期間にも適用し、消化の期�
 1Password の共通の値は `shared-secrets`、プロダクトで使う値は `<product>-secrets` の vault に置きます。
 サービスアカウントはプロダクトごとに `<product>` とし、`<product>-secrets` の `read_items` だけを付け、期限は 365 日にします。
 1Password を読めるトークンは private の `tqer39/secrets-ops` と手元にだけ置き、プロダクトのリポジトリには置きません。
-デプロイで使う値は secrets-ops の Sync のワークフローでプロダクトの GitHub Secrets と Worker の secret へ入れ、手で貼りません。
-GitHub の設定は terraform-github、Cloudflare と Discord のリソースは各プロダクトの `infra/` で行い、dev-standards は実行物を持ちません。
+デプロイで使う値は secrets-ops の Sync のワークフローで入れ、手で貼りません。
+配布先は CI 用（GitHub Secrets）と Worker の実行時用（Worker の secret）に分け、配布先ごとに入れてよいキーを決めます。
+Discord のチャンネルと webhook は secrets-ops のタスクか人の操作で作り、webhook の URL だけを `<product>-secrets` に入れます。
+GitHub の設定は terraform-github、Cloudflare のリソースは各プロダクトの `infra/` で行い、dev-standards は実行物を持ちません。
 Cloudflare のデプロイ用トークンはプロダクトごとに分け、Sync の結果は Discord の専用チャンネルへ通知します。
 秘密の値はログ、会話、引数、ファイル、PR、issue、通知に出さず、人が残る手順はエージェントがオーナーに頼みます。
 自律保守または rulesync の共通入口を導入した利用先へ `.standards/rules.md` として届きます。
 `check` と `verify` は 1Password や GitHub の状態を判定せず、`review_required` と報告します。
+kazokubi と quilna のようにリポジトリから 1Password を直接読む既存のプロダクトは、secrets-ops の Sync が動いてから移します。
 既存利用先への配布には採用版の更新計画と適用が必要です。
 
 ## 旧委譲ルールの移行
