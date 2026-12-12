@@ -41,7 +41,7 @@ run = "go test -race -short ./..."
 run = "go build -o bin/ ./cmd/dev-standards"
 
 [tasks.check]
-depends = ["lint", "format:check", "test", "build"]
+depends = ["lint", "format:check", "test", "release:test", "build"]
 
 [tasks."catalog:check"]
 run = "go run ./cmd/dev-standards catalog"
@@ -107,3 +107,7 @@ args=("${usage_version?}")
 if [ "${usage_dry_run:-false}" = true ]; then args+=(--dry-run); fi
 scripts/release.sh "${args[@]}"
 '''
+
+[tasks."release:test"]
+# GitHub に触れず、gh のスタブとローカルの bare リポジトリで release.sh を確かめる。macOS では /bin/bash 3.2 で実行する。
+run = "bash scripts/release-test.sh"

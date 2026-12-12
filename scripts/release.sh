@@ -16,8 +16,15 @@
 #                          空なら gh release create で作る。既存の release ワークフローを
 #                          workflow_dispatch で起動する場合などに差し替える。
 #   GH_REPO                GitHub のリポジトリ（owner/name）。空なら origin から決める。
+#                          指定したときも origin と同じリポジトリでなければ止まる。
 #   RELEASE_VERIFY_CMD     公開後に tag（$1）を受けて利用先からの取得を確かめるコマンド。空なら省く。
+#
+# macOS 標準の Bash 3.2 でも動かす。Bash 3.2 は UTF-8 の locale で、$name の直後の
+# 全角文字の一部を変数名に含めてしまうため、変数は常に ${name} と書く。
+# ローカルの tag は作らず、確かめたコミットの SHA を直接 origin の tag として push する。
 set -euo pipefail
+# shellcheck source=scripts/release-lib.sh
+. "$(cd "$(dirname "$0")" && pwd)/release-lib.sh"
 
 usage() {
   echo "usage: scripts/release.sh vX.Y.Z [--dry-run]" >&2
@@ -27,13 +34,13 @@ usage() {
 tag=""
 dry_run=false
 for arg in "$@"; do
-  case "$arg" in
+  case "${arg}" in
     --dry-run) dry_run=true ;;
     -*) usage ;;
-    *) [ -z "$tag" ] || usage; tag="$arg" ;;
+    *) [ -z "${tag}" ] || usage; tag="${arg}" ;;
   esac
 done
-[ -n "$tag" ] || usage
+[ -n "${tag}" ] || usage
 
 ci_workflow="${RELEASE_CI_WORKFLOW:-ci.yml}"
 ci_job="${RELEASE_CI_JOB:-workflow-result}"
@@ -52,142 +59,176 @@ info() {
 
 cd "$(git rev-parse --show-toplevel)"
 
-[[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "版は vX.Y.Z の形式で指定する: $tag"
+[[ "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "版は vX.Y.Z の形式で指定する: ${tag}"
 version="${tag#v}"
 
 gh auth status >/dev/null 2>&1 || fail "gh が認証されていない（gh auth login）"
-repo="${GH_REPO:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}" || fail "origin の GitHub リポジトリを特定できない"
+# git の origin と gh が操作するリポジトリが食い違うと、確かめていないリポジトリに公開しうる。
+origin_url="$(git config --get remote.origin.url)" || fail "origin が設定されていない"
+origin_repo="$(echo "${origin_url}" | sed -n -E 's#^(https://|ssh://git@|git@)github\.com[:/]([^/]+/[^/]+)$#\2#p' | sed 's#\.git$##')"
+[ -n "${origin_repo}" ] || fail "origin が GitHub のリポジトリではない: ${origin_url}"
+repo="${GH_REPO:-${origin_repo}}"
+lower() { echo "$1" | tr '[:upper:]' '[:lower:]'; }
+[ "$(lower "${repo}")" = "$(lower "${origin_repo}")" ] || fail "GH_REPO（${repo}）が origin（${origin_repo}）と一致しない"
 
-# 既存の tag は付け替えできないので、ローカルと食い違う tag があればここで止まる。
-git fetch --quiet --tags origin main || fail "origin から main と tag を取得できない（ローカルの tag が origin と食い違っていないか確認する）"
+# tag は取得しない。dry-run を含めてローカルの tag を作らないため。
+git fetch --quiet --no-tags origin main || fail "origin から main を取得できない"
 
 version_tags() {
-  git ls-remote --tags --refs origin 'v*' | sed -n 's#^[0-9a-f]*\trefs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$#\1#p' | sort -V
+  git ls-remote --tags --refs origin 'v*' | awk '{ print $2 }' | sed -n 's#^refs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$#\1#p' | sort -V
 }
 
-# 注釈付きでも軽量でも、tag が指すコミットを返す。
+# origin の tag が指すコミットの SHA を出力する。tag がなければ何も出力しない。
+# 扱うのはコミットを直接指す軽量 tag だけで、注釈付き tag やコミット以外を指す tag なら失敗する。
+# コミットはローカルの tag を作らずに取得する。
 remote_tag_commit() {
-  git ls-remote --tags origin "refs/tags/$1" "refs/tags/$1^{}" | awk '{ c = $1 } $2 ~ /\^\{\}$/ { p = $1 } END { print (p != "" ? p : c) }'
+  local ref="refs/tags/$1" lines sha
+  lines="$(git ls-remote --tags origin "${ref}" "${ref}^{}" | awk -v r="${ref}" '$2 == r || $2 == r "^{}"')" ||
+    fail "origin の tag を読めない"
+  [ -n "${lines}" ] || return 0
+  case "${lines}" in
+    *"^{}"*) fail "origin の tag $1 は注釈付き tag。コミットを直接指す軽量 tag だけを扱う" ;;
+  esac
+  sha="$(echo "${lines}" | awk '{ print $1 }')"
+  git fetch --quiet --no-tags origin "${ref}" || fail "origin の tag $1 を取得できない"
+  [ "$(git cat-file -t "${sha}")" = commit ] || fail "origin の tag $1 がコミット以外（${sha}）を指している"
+  echo "${sha}"
 }
 
 check_embedded_version() {
   local embedded
-  [ -n "$version_cmd" ] || return 0
-  embedded="$(bash -c "$version_cmd" release "$1")" || fail "埋め込まれた版を読めない（RELEASE_VERSION_CMD）"
-  [ "$embedded" = "$version" ] || fail "埋め込まれた版が ${embedded:-空}。$version に上げたコミットを main に push してから実行する"
-  info "埋め込まれた版: $embedded"
+  [ -n "${version_cmd}" ] || return 0
+  embedded="$(bash -c "${version_cmd}" release "$1")" || fail "埋め込まれた版を読めない（RELEASE_VERSION_CMD）"
+  [ "${embedded}" = "${version}" ] || fail "埋め込まれた版が ${embedded:-空}。${version} に上げたコミットを main に push してから実行する"
+  info "埋め込まれた版: ${embedded}"
 }
 
 # CI ワークフローの push イベントの最新の実行で、集約ジョブが success であることを確かめる。
-# 走行中なら RELEASE_CI_TIMEOUT 秒まで待つ。
+# 走行中なら待つ。gh の実行時間を含めて、全体で RELEASE_CI_TIMEOUT 秒を上限にする。
 check_ci() {
-  local sha="$1" waited=0 run status conclusion
+  local sha="$1" run run_id status conclusion
+  deadline_start "${ci_timeout}"
   while :; do
-    run="$(gh run list --repo "$repo" --workflow "$ci_workflow" --event push --commit "$sha" --limit 20 \
-      --json databaseId,status,createdAt --jq 'sort_by(.createdAt) | last | select(. != null) | "\(.databaseId) \(.status)"')"
-    [ -n "$run" ] || fail "$sha に対する CI（$ci_workflow、push）の実行がない。main へ push したコミットか確認する"
+    run="$(run_until_deadline gh run list --repo "${repo}" --workflow "${ci_workflow}" --event push --commit "${sha}" --limit 20 \
+      --json databaseId,status,createdAt --jq 'sort_by(.createdAt) | last | select(. != null) | "\(.databaseId) \(.status)"')" ||
+      fail "CI の実行を ${ci_timeout} 秒以内に取得できない"
+    [ -n "${run}" ] || fail "${sha} に対する CI（${ci_workflow}、push）の実行がない。main へ push したコミットか確認する"
+    run_id="${run%% *}"
     status="${run#* }"
-    [ "$status" = completed ] && break
-    if [ "$waited" -ge "$ci_timeout" ]; then
-      fail "CI（run ${run%% *}）が ${ci_timeout} 秒以内に終わらない。終わってから再実行する"
-    fi
-    info "CI（run ${run%% *}）が $status。終わるまで待つ（${waited}/${ci_timeout} 秒）"
-    sleep 30
-    waited=$((waited + 30))
+    [ "${status}" = completed ] && break
+    [ "$(deadline_remaining)" -gt 0 ] || fail "CI（run ${run_id}）が ${ci_timeout} 秒以内に終わらない。終わってから再実行する"
+    info "CI（run ${run_id}）が ${status}。終わるまで待つ（残り $(deadline_remaining) 秒）"
+    sleep_until_deadline 30
+    [ "$(deadline_remaining)" -gt 0 ] || fail "CI（run ${run_id}）が ${ci_timeout} 秒以内に終わらない。終わってから再実行する"
   done
-  conclusion="$(gh run view "${run%% *}" --repo "$repo" --json jobs --jq ".jobs[] | select(.name == \"$ci_job\") | .conclusion")"
-  [ "$conclusion" = success ] || fail "CI（run ${run%% *}）の $ci_job が success ではない: ${conclusion:-なし}"
-  info "CI: run ${run%% *} の $ci_job は success"
+  conclusion="$(run_until_deadline gh run view "${run_id}" --repo "${repo}" --json jobs --jq ".jobs[] | select(.name == \"${ci_job}\") | .conclusion")" ||
+    fail "CI（run ${run_id}）の結果を ${ci_timeout} 秒以内に取得できない"
+  [ "${conclusion}" = success ] || fail "CI（run ${run_id}）の ${ci_job} が success ではない: ${conclusion:-なし}"
+  info "CI: run ${run_id} の ${ci_job} は success"
 }
 
-release_exists() {
-  gh release view "$tag" --repo "$repo" >/dev/null 2>&1
+# Release の状態を absent（なし）か published（tag が一致し、draft でも prerelease でもない）で出力する。
+# それ以外の状態は正式な公開とみなさず止める。
+release_state() {
+  local out
+  if ! out="$(gh release view "${tag}" --repo "${repo}" --json tagName,isDraft,isPrerelease \
+    --jq '"\(.tagName) \(.isDraft) \(.isPrerelease)"' 2>&1)"; then
+    case "${out}" in
+      *"not found"*) echo absent; return 0 ;;
+    esac
+    fail "GitHub Release ${tag} の状態を取得できない"
+  fi
+  [ "${out}" = "${tag} false false" ] ||
+    fail "GitHub Release ${tag} が正式に公開されていない（tag・draft・prerelease: ${out}）。GitHub で直してから再実行する"
+  echo published
 }
 
 # 既定の公開方法。前の tag からのコミット一覧をリリースノートにする。
 gh_release_create() {
-  local previous="$2" target="$3" notes latest_flag=--latest
+  local previous="$2" target="$3" previous_commit notes latest_flag=--latest
   notes="$(mktemp)"
-  if [ -n "$previous" ]; then
-    { echo "## 変更"; echo; git log --no-merges --format='- %s (%h)' "$previous..$target"; echo; echo "前の版: $previous"; } >"$notes"
+  if [ -n "${previous}" ]; then
+    previous_commit="$(remote_tag_commit "${previous}")"
+    { echo "## 変更"; echo; git log --no-merges --format='- %s (%h)' "${previous_commit}..${target}"; echo; echo "前の版: ${previous}"; } >"${notes}"
   else
-    echo "初回の公開。" >"$notes"
+    echo "初回の公開。" >"${notes}"
   fi
-  [ "$(version_tags | tail -n 1)" = "$tag" ] || latest_flag=--latest=false
-  gh release create "$tag" --repo "$repo" --verify-tag --title "$tag" --notes-file "$notes" "$latest_flag"
-  rm -f "$notes"
+  [ "$(version_tags | tail -n 1)" = "${tag}" ] || latest_flag=--latest=false
+  gh release create "${tag}" --repo "${repo}" --verify-tag --title "${tag}" --notes-file "${notes}" "${latest_flag}"
+  rm -f "${notes}"
 }
 
 latest="$(version_tags | tail -n 1)"
-target="$(remote_tag_commit "$tag")"
+target="$(remote_tag_commit "${tag}")"
 
-if [ -n "$target" ]; then
+if [ -n "${target}" ]; then
   # tag は push 済み。付け替えられないので、その tag が指すコミットで続きを進める。
-  info "$tag は origin に push 済み（$target）。続きから進める"
-  check_embedded_version "$target"
-  check_ci "$target"
+  info "${tag} は origin に push 済み（${target}）。続きから進める"
+  check_embedded_version "${target}"
+  check_ci "${target}"
 else
   # ここから先で tag を作る。作った後は直せないので、すべての確認をここで済ませる。
-  if [ -n "$latest" ]; then
-    [ "$(printf '%s\n%s\n' "$latest" "$tag" | sort -V | tail -n 1)" = "$tag" ] || fail "$tag が最新の tag $latest より新しくない"
+  if [ -n "${latest}" ]; then
+    [ "$(printf '%s\n%s\n' "${latest}" "${tag}" | sort -V | tail -n 1)" = "${tag}" ] || fail "${tag} が最新の tag ${latest} より新しくない"
   fi
-  info "版: $tag（最新の tag: ${latest:-なし}）"
+  info "版: ${tag}（最新の tag: ${latest:-なし}）"
 
-  [ "$(git branch --show-current)" = main ] || fail "main ブランチで実行する（現在: $(git branch --show-current || true)）"
+  branch="$(git branch --show-current)"
+  [ "${branch}" = main ] || fail "main ブランチで実行する（現在: ${branch:-detached HEAD}）"
   [ -z "$(git status --porcelain)" ] || fail "作業ツリーに未コミットの変更がある"
-  target="$(git rev-parse HEAD)"
-  [ "$target" = "$(git rev-parse origin/main)" ] || fail "HEAD が origin/main と一致しない（push または pull する）"
-  info "対象コミット: $target（main = origin/main）"
+  target="$(git rev-parse --verify 'HEAD^{commit}')"
+  [ "${target}" = "$(git rev-parse --verify 'origin/main^{commit}')" ] || fail "HEAD が origin/main と一致しない（push または pull する）"
+  info "対象コミット: ${target}（main = origin/main）"
 
-  check_embedded_version "$target"
-
-  if local_commit="$(git rev-parse -q --verify "refs/tags/$tag^{commit}")"; then
-    [ "$local_commit" = "$target" ] || fail "ローカルの tag $tag が別のコミット（$local_commit）を指している"
-  fi
-
-  check_ci "$target"
+  check_embedded_version "${target}"
+  check_ci "${target}"
 fi
 
-if $dry_run; then
-  if [ -n "$(remote_tag_commit "$tag")" ]; then
+if ${dry_run}; then
+  pushed="$(remote_tag_commit "${tag}")"
+  if [ -n "${pushed}" ]; then
     info "dry-run: tag は作成済み"
   else
-    info "dry-run: tag $tag を $target に作って push する"
+    info "dry-run: tag ${tag} を ${target} に作って push する"
   fi
-  if release_exists; then
-    info "dry-run: GitHub Release $tag は作成済み"
+  # 状態を取得できないときや正式な公開でないときに止まるよう、代入してから比べる。
+  state="$(release_state)"
+  if [ "${state}" = published ]; then
+    info "dry-run: GitHub Release ${tag} は作成済み"
   else
-    info "dry-run: GitHub Release $tag を作る"
+    info "dry-run: GitHub Release ${tag} を作る"
   fi
-  [ -z "$verify_cmd" ] || info "dry-run: 公開後の確認（RELEASE_VERIFY_CMD）を実行する"
+  [ -z "${verify_cmd}" ] || info "dry-run: 公開後の確認（RELEASE_VERIFY_CMD）を実行する"
   info "dry-run: 確認だけで終了した。tag と Release は作っていない"
   exit 0
 fi
 
-if [ -z "$(remote_tag_commit "$tag")" ]; then
-  git rev-parse -q --verify "refs/tags/$tag" >/dev/null || git tag "$tag" "$target"
-  git push origin "refs/tags/$tag"
-  info "tag $tag を push した"
+pushed="$(remote_tag_commit "${tag}")"
+if [ -z "${pushed}" ]; then
+  # ローカルの tag を介さず、確かめたコミットの SHA をそのまま origin の tag にする。
+  git push origin "${target}:refs/tags/${tag}"
+  info "tag ${tag} を push した"
+  pushed="$(remote_tag_commit "${tag}")"
 fi
 # 確認の後に別の実行が同じ tag を別のコミットへ作っていたら、確認していないコミットを公開しない。
-pushed="$(remote_tag_commit "$tag")"
-[ "$pushed" = "$target" ] || fail "origin の tag $tag が確認したコミット $target ではなく ${pushed:-なし} を指している"
+[ "${pushed}" = "${target}" ] || fail "origin の tag ${tag} が確認したコミット ${target} ではなく ${pushed:-なし} を指している"
 
-if release_exists; then
-  info "GitHub Release $tag は作成済み"
+state="$(release_state)"
+if [ "${state}" = published ]; then
+  info "GitHub Release ${tag} は作成済み"
 else
-  git fetch --quiet origin "refs/tags/$tag"
-  previous="$(version_tags | awk -v t="$tag" '$0 == t { print prev; exit } { prev = $0 }')"
-  if [ -n "$publish_cmd" ]; then
-    bash -c "$publish_cmd" release "$tag" "$previous" "$target"
+  previous="$(version_tags | awk -v t="${tag}" '$0 == t { print prev; exit } { prev = $0 }')"
+  if [ -n "${publish_cmd}" ]; then
+    bash -c "${publish_cmd}" release "${tag}" "${previous}" "${target}"
   else
-    gh_release_create "$tag" "$previous" "$target"
+    gh_release_create "${tag}" "${previous}" "${target}"
   fi
-  release_exists || fail "GitHub Release $tag を確認できない。作成を待ってから再実行する"
-  info "GitHub Release $tag を作った"
+  state="$(release_state)"
+  [ "${state}" = published ] || fail "GitHub Release ${tag} を確認できない。作成を待ってから再実行する"
+  info "GitHub Release ${tag} を作った"
 fi
 
-if [ -n "$verify_cmd" ]; then
-  bash -c "$verify_cmd" release "$tag"
+if [ -n "${verify_cmd}" ]; then
+  bash -c "${verify_cmd}" release "${tag}"
 fi
-info "$tag の公開を確かめた"
+info "${tag} の公開を確かめた"

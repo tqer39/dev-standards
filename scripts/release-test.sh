@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+# scripts/release.sh のテスト。GitHub には触れず、ローカルの bare リポジトリと gh のスタブで動かす。
+# macOS では標準の /bin/bash（3.2）で、UTF-8 の locale を付けて実行する。
+#
+# 使い方: scripts/release-test.sh
+# 環境変数: RELEASE_TEST_BASH  release.sh を実行する bash（既定は /bin/bash、なければ PATH の bash）
+set -euo pipefail
+
+script="$(cd "$(dirname "$0")" && pwd)/release.sh"
+test_bash="${RELEASE_TEST_BASH:-}"
+if [ -z "${test_bash}" ]; then
+  if [ -x /bin/bash ]; then test_bash=/bin/bash; else test_bash="$(command -v bash)"; fi
+fi
+utf8_locale="$(grep -i -m 1 -E '^(en_US|C)\.utf-?8$' <<<"$(locale -a 2>/dev/null)" || true)"
+[ -n "${utf8_locale}" ] || { echo "release-test: UTF-8 の locale が見つからない" >&2; exit 1; }
+
+root="$(mktemp -d)"
+trap 'rm -rf "${root}"' EXIT
+failures=0
+
+# gh のスタブ。CI の状態は STUB_CI_STATUS と STUB_CI_CONCLUSION、gh の遅さは STUB_GH_SLEEP、
+# Release は印のファイル（中身は「tag draft prerelease」）で表す。
+mkdir -p "${root}/bin"
+cat >"${root}/bin/gh" <<'EOF'
+#!/bin/sh
+case "$1 $2" in
+  "run list"|"run view") [ -z "${STUB_GH_SLEEP:-}" ] || sleep "${STUB_GH_SLEEP}" ;;
+esac
+case "$1 $2" in
+  "auth status") exit 0 ;;
+  "run list") echo "100 ${STUB_CI_STATUS:-completed}" ;;
+  "run view") echo "${STUB_CI_CONCLUSION:-success}" ;;
+  "release view")
+    if [ -f "${STUB_STATE}/release-$3" ]; then cat "${STUB_STATE}/release-$3"; else echo "release not found" >&2; exit 1; fi ;;
+  "release create") echo "$3 false false" >"${STUB_STATE}/release-$3" ;;
+  *) echo "gh stub: unexpected: $*" >&2; exit 1 ;;
+esac
+EOF
+chmod +x "${root}/bin/gh"
+
+git_quiet() {
+  git -c user.name=release-test -c user.email=release-test@example.invalid -c init.defaultBranch=main "$@" >/dev/null 2>&1
+}
+
+git_quiet init --bare "${root}/origin.git"
+git_quiet clone "${root}/origin.git" "${root}/work"
+cd "${root}/work"
+# release.sh は origin が GitHub のリポジトリであることを求めるので、GitHub の URL をローカルの bare リポジトリへ読み替える。
+git config remote.origin.url https://github.com/owner/repo
+git config "url.${root}/origin.git.insteadOf" https://github.com/owner/repo
+commit_version() {
+  echo "$1" >VERSION
+  git add VERSION
+  git_quiet commit -m "版 $1"
+  git_quiet push origin HEAD:main
+}
+commit_version 0.0.1
+git_quiet push origin "HEAD:refs/tags/v0.0.1"
+commit_version 0.0.2
+
+# 引数（$1）は release.sh が渡すので、ここでは展開しない。
+# shellcheck disable=SC2016
+run_release() {
+  env PATH="${root}/bin:${PATH}" LC_ALL="${utf8_locale}" LANG="${utf8_locale}" GH_REPO="${TEST_GH_REPO:-owner/repo}" \
+    STUB_STATE="${root}" RELEASE_VERSION_CMD='git show "$1:VERSION"' RELEASE_VERIFY_CMD='echo "verified $1"' \
+    "${test_bash}" "${script}" "$@" 2>&1
+}
+
+# 指定した秒数以内に終わったかを確かめる。
+expect_within() {
+  local name="$1" limit="$2" started="$3" elapsed
+  elapsed=$(($(date +%s) - started))
+  if [ "${elapsed}" -gt "${limit}" ]; then
+    echo "FAIL: ${name} が ${elapsed} 秒かかった（上限 ${limit} 秒）"
+    failures=$((failures + 1))
+  fi
+}
+
+# expect <名前> <期待する終了コード> <出力に含まれるべき文字列> -- <release.sh の引数>
+expect() {
+  local name="$1" want_status="$2" want_text="$3" out status=0
+  shift 4
+  out="$(run_release "$@")" || status=$?
+  if [ "${status}" -ne "${want_status}" ] || [[ "${out}" != *"${want_text}"* ]]; then
+    echo "FAIL: ${name}（終了コード ${status}、期待 ${want_status}）"
+    printf '%s\n' "${out}" | sed 's/^/  /'
+    failures=$((failures + 1))
+  else
+    echo "ok: ${name}"
+  fi
+}
+
+remote_tag() {
+  git ls-remote --tags origin "refs/tags/$1" "refs/tags/$1^{}"
+}
+
+expect "不正な版の形式" 1 "vX.Y.Z の形式" -- 0.0.2
+expect "最新の tag より古い版" 1 "より新しくない" -- v0.0.0
+expect "埋め込まれた版の不一致" 1 "埋め込まれた版が 0.0.2" -- v0.0.3
+STUB_CI_CONCLUSION=failure expect "CI の失敗" 1 "success ではない: failure" -- v0.0.2
+TEST_GH_REPO=other/repo expect "GH_REPO と origin の食い違い" 1 "一致しない" -- v0.0.2
+started=$(date +%s)
+STUB_CI_STATUS=in_progress RELEASE_CI_TIMEOUT=2 expect "CI の待ちの上限" 1 "以内に終わらない" -- v0.0.2
+expect_within "CI の待ちの上限" 6 "${started}"
+started=$(date +%s)
+STUB_GH_SLEEP=5 RELEASE_CI_TIMEOUT=1 expect "遅い gh と待ちの上限" 1 "以内に取得できない" -- v0.0.2
+expect_within "遅い gh と待ちの上限" 3 "${started}"
+expect "dry-run" 0 "tag と Release は作っていない" -- v0.0.2 --dry-run
+if [ -n "$(git tag -l)" ] || [ -n "$(remote_tag v0.0.2)" ]; then
+  echo "FAIL: dry-run が tag を作った"
+  failures=$((failures + 1))
+fi
+
+echo dirty >untracked.txt
+expect "作業ツリーに変更がある" 1 "未コミットの変更" -- v0.0.2
+rm untracked.txt
+
+expect "公開" 0 "verified v0.0.2" -- v0.0.2
+if [ "$(remote_tag v0.0.2)" != "$(git rev-parse HEAD)	refs/tags/v0.0.2" ] || [ -n "$(git tag -l)" ]; then
+  echo "FAIL: origin の tag が確かめたコミットを指す軽量 tag ではない、またはローカルの tag が作られた"
+  failures=$((failures + 1))
+fi
+expect "公開済みからの再実行" 0 "続きから進める" -- v0.0.2
+
+# tag は push 済みで Release がない状態からの再開。main が先へ進んでいても tag のコミットで続ける。
+commit_version 0.0.3
+git_quiet push origin "HEAD:refs/tags/v0.0.3"
+git_quiet commit --allow-empty -m "後続"
+git_quiet push origin HEAD:main
+expect "Release がない状態からの再開" 0 "verified v0.0.3" -- v0.0.3
+[ -f "${root}/release-v0.0.3" ] || { echo "FAIL: 再開で Release が作られていない"; failures=$((failures + 1)); }
+echo "v0.0.3 true false" >"${root}/release-v0.0.3"
+expect "draft の Release" 1 "正式に公開されていない" -- v0.0.3
+echo "v0.0.3 false true" >"${root}/release-v0.0.3"
+expect "prerelease の Release" 1 "正式に公開されていない" -- v0.0.3 --dry-run
+git_quiet push origin "HEAD:refs/tags/v0.0.6"
+expect "push 済みの tag の版の不一致" 1 "埋め込まれた版が 0.0.3" -- v0.0.6
+
+git_quiet tag -a v0.0.4 -m 注釈 HEAD
+git_quiet push origin refs/tags/v0.0.4
+git_quiet tag -d v0.0.4
+expect "注釈付き tag" 1 "注釈付き tag" -- v0.0.4
+
+git_quiet push origin "HEAD^{tree}:refs/tags/v0.0.5"
+expect "コミット以外を指す tag" 1 "コミット以外" -- v0.0.5
+
+git switch -q -c other
+expect "main 以外のブランチ" 1 "main ブランチで実行する" -- v0.0.9
+git switch -q main
+
+# shellcheck disable=SC2016
+echo "release-test: bash=$("${test_bash}" -c 'echo "${BASH_VERSION}"') locale=${utf8_locale}"
+[ "${failures}" -eq 0 ] || { echo "release-test: ${failures} 件失敗" >&2; exit 1; }

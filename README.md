@@ -195,17 +195,25 @@ mise run release -- v0.4.53
 - `assets.go` の `Version` が版と一致すること（版は tag から自動では決まらず、この定数を CLI に埋め込みます）
 - 対象コミットに対する `ci.yml` の push の実行で、`workflow-result` が `success` であること
 
-CI が走行中なら、終わるまで待ちます。待つ上限は `RELEASE_CI_TIMEOUT`（既定 2700 秒）で、超えたら止まります。
+CI が走行中なら、終わるまで待ちます。待つ上限は `RELEASE_CI_TIMEOUT`（既定 2700 秒）で、gh の実行時間も含めて超えたら止まります。
 実行がない、または失敗・取り消しで終わった場合は止まります。
 
-確認の後、軽量 tag を対象コミットに作って push し、前の tag からのコミット一覧をリリースノートにして GitHub Release を作ります。
+確認の後、確かめたコミットの SHA をそのまま origin の軽量 tag として push し、origin の tag がそのコミットを指すことを確かめます。
+ローカルの tag は作りません。続けて、前の tag からのコミット一覧をリリースノートにして GitHub Release を作ります。
 最後に `proxy.golang.org` の `@v/vX.Y.Z.info` が 200 を返し、`go run github.com/tqer39/dev-standards/cmd/dev-standards@vX.Y.Z version` が
-その版を返すことを確かめます。反映を待つ上限は `RELEASE_PROXY_TIMEOUT`（既定 900 秒）です。
+その版を返すことを確かめます。反映を待つ上限は `RELEASE_PROXY_TIMEOUT`（既定 900 秒）で、curl と go の実行時間を含みます。
 
 途中で止まった場合は、同じコマンドを再実行します。tag が push 済みなら、その tag が指すコミットの版と CI を確かめ直し、
 未作成の Release と公開の確認から続けます。`--dry-run` でも、どこから再開するかを表示します。
 
-手順の本体 `scripts/release.sh` はリポジトリに依存しません。dev-standards 固有の部分は `mise.toml` の `release` タスクの `env` で渡します。
+push 済みの tag は、コミットを直接指す軽量 tag だけを再開の対象にし、注釈付き tag やコミット以外を指す tag なら止まります。
+既存の Release も、対象の tag が一致し、draft でも prerelease でもないときだけ公開済みとみなします。それ以外なら止まるので、GitHub で直してから再実行します。
+`GH_REPO` を指定した場合も、git の origin と同じリポジトリでなければ止まります。
+
+手順の本体 `scripts/release.sh` はリポジトリに依存せず、macOS 標準の Bash 3.2 でも動きます。
+`mise run release:test`（`check` に含む）は、gh のスタブとローカルの bare リポジトリで確認・公開・再開・停止の各経路を、macOS では `/bin/bash` 3.2 と UTF-8 の locale で確かめます。
+
+dev-standards 固有の部分は `mise.toml` の `release` タスクの `env` で渡します。
 
 | 環境変数 | dev-standards の値 | 省略時 |
 | --- | --- | --- |
