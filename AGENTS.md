@@ -9,6 +9,7 @@ README.md と docs/decisions/0001-implementation-language.md を読んでから�
 - 検証は mise run check と mise run test:race を実行する。
 - 依存変更では mise run security:check も実行する。
 - push 前に git diff --check と最終差分を確認する。
+- dev-standards 本体の変更は PR を作らず main に直接コミットして push し、公開は README.md の「dev-standards 本体の更新と公開」に従い `mise run release` で行う。Renovate の PR と利用先の更新 PR は従来どおり PR で扱う。
 - AI が実装した PR の本文は `guidance/core/ai-disclosure.md` に従い、先頭に明示文を記載する。
 
 ## 通常開発と自律保守
