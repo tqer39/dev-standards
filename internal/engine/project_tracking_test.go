@@ -205,6 +205,7 @@ func assertRoadmapTrackingGuidance(t *testing.T, shared string) {
 		"タスクを作ったあとにも、同じ依頼と受入条件を持つ開いたタスクをもう一度探す",
 		"作成日時がいちばん早いもの（同時刻なら ID の番号が小さいもの）を主タスクとする",
 		"後発の重複タスクに主タスクへの相互リンクを付けて、固有の経過と証拠を主タスク側にまとめる",
+		"同じ実装を並行して続けず、その担当と分担を確かめてから再開する",
 		"重複の閉じ方の具体的な書き方は tqer39/roadmap の `AGENTS.md` を参照する",
 	} {
 		if !strings.Contains(section, want) {
