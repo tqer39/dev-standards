@@ -23,6 +23,7 @@
 
 プロダクトで共通の値が要るときは、人がその値を `shared-secrets` から `<product>-secrets` へ写す。
 エージェントは値を写さない。
+どのプロダクトがどの共通の値の写しを持つかは、`tqer39/secrets-ops` の一覧に名前だけで残す。
 Private vault はサービスアカウントに権限を付けられないので、プロダクトの値の置き場所にしない。
 例外は、次のサービスアカウントのトークンの控えだけとする。
 
@@ -68,12 +69,27 @@ dev-standards はこの決まりだけを配り、上の実行物を持たない
   プロダクトのリポジトリに入るのは、Sync が入れた値（Cloudflare のトークンなど）だけとする。
 - 値は secrets-ops の Sync で入れる。手で GitHub Secrets や Worker の secret に貼らない。
   1Password の値を変えたら Sync を流す。
-- Sync が書き込みに使う資格情報は別に決める。決まったらこのルールに追記する。
+- Sync が GitHub Secrets や Worker の secret を書く資格情報は、プロダクトのサービスアカウントが届かない場所に分ける。
+  - secrets-ops の側にだけ置き、どの `<product>-secrets` にも、どのサービスアカウントが読める vault にも置かない。
+    控えは Private vault に置く。
+  - 書き込み先は、対象のプロダクトのリポジトリと、secrets-ops の一覧に書いた Secret 名だけに絞る。
+  - 権限は Secrets の書き込みだけにする。
+  - 資格情報の種類は実装で決め、決まったらこのルールに追記する。
 - Cloudflare のデプロイ用 API トークンはプロダクトごとに分け、`<product>-secrets` に置く。
   権限はそのプロダクトのデプロイに要るものに絞り、トークンを作る権限（API Tokens Write）を持つトークンは使わない。
   ただし同じアカウントの Worker や D1 は、トークンを分けても守りきれない。これは受け入れたうえで分ける。
 - Sync の結果は、Discord の Sync 専用のチャンネルへ通知する。通知には値も `op://` などの参照も載せない。
 - プロダクトの通知の webhook の URL は `<product>-secrets` に置く。
+
+## 共通の値を入れ替える
+
+`shared-secrets` の正本だけを更新しても、`<product>-secrets` に写した値は変わらない。
+共通の値は次の順で入れ替える。
+
+1. 新しい値を作り、`shared-secrets` の正本を更新する。
+2. secrets-ops の一覧で写しを持つプロダクトを確かめ、そのすべての `<product>-secrets` の写しを更新する。
+3. 各プロダクトの Sync を流し、成功したことを確かめる。
+4. すべてのプロダクトで確かめたあとで、古い値を失効させる。
 
 ## 人が残る手順
 
@@ -84,7 +100,7 @@ dev-standards はこの決まりだけを配り、上の実行物を持たない
 
 - GitHub OAuth App の作成と、client secret などの値の `<product>-secrets` への登録
 - サービスアカウントの作成と、期限前の作り直しの承認
-- 共通の値を `shared-secrets` から `<product>-secrets` へ写すこと
+- 共通の値を `shared-secrets` から `<product>-secrets` へ写すことと、入れ替えのときの写しの更新
 - Cloudflare のプロダクト用デプロイトークンの発行
 - terraform-github などの PR のマージ
 
