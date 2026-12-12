@@ -203,8 +203,9 @@ func assertRoadmapTrackingGuidance(t *testing.T, shared string) {
 		"確かめられなければ roadmap も旧管理先も更新せず",
 		// 同時作成による重複を作成前の検索だけでは防げないため、作成後の照合を配る。
 		"タスクを作ったあとにも、同じ依頼と受入条件を持つ開いたタスクをもう一度探す",
-		"作成日時がいちばん早いもの（同時刻なら ID の番号が小さいもの）を主タスクとする",
-		"後発の重複タスクに主タスクへの相互リンクを付けて、固有の経過と証拠を主タスク側にまとめる",
+		"開いた候補のうちタスク ID の番号がいちばん小さいものを主タスクとする",
+		"日時ではなく ID の番号だけで決める",
+		"その重複タスクに主タスクへの相互リンクを付けて、固有の経過と証拠を主タスク側にまとめる",
 		"同じ実装を並行して続けず、その担当と分担を確かめてから再開する",
 		"重複の閉じ方の具体的な書き方は tqer39/roadmap の `AGENTS.md` を参照する",
 	} {
@@ -212,7 +213,7 @@ func assertRoadmapTrackingGuidance(t *testing.T, shared string) {
 			t.Errorf("roadmap の運用要件が配布されていない: %s", want)
 		}
 	}
-	for _, obsolete := range []string{"横断 Project", "gh project", "GitHub を更新する", "Linear Issue", "Linear を更新する", "tqer39-team", "SOLO-", "Mac Studio", "実行環境ラベル", "`In Progress`", "`blocked-by`", "uv run roadmap", "先行 Issue", "`canceled`"} {
+	for _, obsolete := range []string{"横断 Project", "gh project", "GitHub を更新する", "Linear Issue", "Linear を更新する", "tqer39-team", "SOLO-", "Mac Studio", "実行環境ラベル", "`In Progress`", "`blocked-by`", "uv run roadmap", "先行 Issue", "`canceled`", "作成日時"} {
 		if strings.Contains(section, obsolete) {
 			t.Errorf("旧運用または利用者固有値が共通ルールに含まれる: %s", obsolete)
 		}

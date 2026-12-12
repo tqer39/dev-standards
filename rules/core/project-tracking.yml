@@ -14,7 +14,7 @@
   "remediation": {
     "mode": "assisted",
     "handler": "project-tracking",
-    "instructions": "tqer39/roadmap の AGENTS.md を読み、既存の取り組みとタスクを確認して、開始・進捗・終了の状態、根拠、残条件を更新する。タスク作成後も同じ依頼の開いたタスクを探し、重複は作成日時の早い主タスクへまとめる。Linear には書かない。未反映は未反映として報告する。"
+    "instructions": "tqer39/roadmap の AGENTS.md を読み、既存の取り組みとタスクを確認して、開始・進捗・終了の状態、根拠、残条件を更新する。タスク作成後も同じ依頼の開いたタスクを探し、重複は開いた候補のうちタスク ID の番号がいちばん小さい主タスクへまとめる。Linear には書かない。未反映は未反映として報告する。"
   },
   "guidance": "guidance/core/project-tracking.md",
   "references": [
