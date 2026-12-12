@@ -64,6 +64,9 @@ func TestSharedGuidanceDeliveryRollbackAndConflict(t *testing.T) {
 			if !strings.Contains(shared, "## CORE-DEPENDABOT-ALERTS") || !strings.Contains(shared, "#### dismiss の条件") {
 				t.Fatal("Dependabot アラートの消化に関する共通ルールが配布されていない")
 			}
+			if !strings.Contains(shared, "## PROCESS-SECRETS-DEPLOY") || !strings.Contains(shared, "#### 人が残る手順") {
+				t.Fatal("秘密の値とデプロイの流れに関する共通ルールが配布されていない")
+			}
 			if tc.instructions == "rulesync" {
 				entry := read(t, tree.Root, rulesyncEntryPath)
 				if !strings.Contains(entry, `targets: ["*"]`) || !strings.Contains(entry, "`.standards/rules.md`") {
@@ -102,7 +105,7 @@ func TestSharedGuidanceUpgradeFromPreviousGuidance(t *testing.T) {
 	}
 	roadmapLocal := "# 利用先の進捗設定\n\n利用先固有の roadmap の取り組み。\n"
 	cases := []upgradeCase{}
-	for _, rule := range []string{"PROCESS-PROJECT-TRACKING", "PROCESS-AI-DISCLOSURE", "PROCESS-JAPANESE-WRITING", "PROCESS-WORKTREE", "CORE-TYPESCRIPT-TSRS", "CORE-DEPENDABOT-ALERTS"} {
+	for _, rule := range []string{"PROCESS-PROJECT-TRACKING", "PROCESS-AI-DISCLOSURE", "PROCESS-JAPANESE-WRITING", "PROCESS-WORKTREE", "CORE-TYPESCRIPT-TSRS", "CORE-DEPENDABOT-ALERTS", "PROCESS-SECRETS-DEPLOY"} {
 		cases = append(cases, upgradeCase{rule, rule, "0.4.18", roadmapLocal})
 	}
 	// v0.4.50 の Linear 版から更新し、旧 Linear の固有文書が残る利用先。

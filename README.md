@@ -120,6 +120,20 @@ medium と low の 30 日を超える待機期間にも適用し、消化の期�
 `check` はネットワークと認証を使わないので、アラートを判定せず `review_required` と報告します。
 既存利用先への配布には採用版の更新計画と適用が必要です。
 
+## 秘密の値とデプロイの流れ
+
+秘密の値とデプロイの流れを決まった名前と置き場所で扱う[共通ルール](guidance/core/secrets-deploy.md)を配布します。
+1Password の共通の値は `shared-secrets`、プロダクト固有の値は `<product>-secrets` の vault に置きます。
+サービスアカウントはプロダクトごとに `<product>` とし、2 つの vault の `read_items` だけを付けます。
+1Password と手元の準備は private の `tqer39/secrets-ops` の mise タスク、GitHub の設定は terraform-github、
+Cloudflare と Discord のリソースは各プロダクトの `infra/` で行い、dev-standards は実行物を持ちません。
+デプロイで使う値は Sync のワークフローで GitHub Secrets へ入れ、手で貼りません。
+Cloudflare のデプロイ用トークンはプロダクトごとに分け、通知は Discord に送ります。
+秘密の値はログ、会話、引数、ファイル、PR、issue に出さず、人が残る手順はエージェントがオーナーに頼みます。
+自律保守または rulesync の共通入口を導入した利用先へ `.standards/rules.md` として届きます。
+`check` と `verify` は 1Password や GitHub の状態を判定せず、`review_required` と報告します。
+既存利用先への配布には採用版の更新計画と適用が必要です。
+
 ## 旧委譲ルールの移行
 
 旧版で配布していた `.claude/rules/dev-standards-agent-harness.md` は廃止しました。
