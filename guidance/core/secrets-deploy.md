@@ -84,9 +84,14 @@ dev-standards はこの決まりだけを配り、上の実行物を持たない
 - Sync が GitHub Secrets や Worker の secret を書く資格情報は、プロダクトのサービスアカウントが届かない場所に分ける。
   - secrets-ops の側にだけ置き、どの `<product>-secrets` にも、どのサービスアカウントが読める vault にも置かない。
     控えは Private vault に置く。
-  - 書き込み先は、対象のプロダクトのリポジトリと、secrets-ops の一覧に書いた Secret 名だけに絞る。
-  - 権限は Secrets の書き込みだけにする。
-  - 資格情報の種類は実装で決め、決まったらこのルールに追記する。
+  - 権限は、書き込みに使う API が受け付ける最小のものを配布先ごとに使う。
+
+    | 配布先 | 資格情報の権限 | 絞り方 |
+    | --- | --- | --- |
+    | CI 用（GitHub Secrets） | GitHub App の Repository permission「Secrets: write」（Metadata: read は自動で付く） | App は対象のリポジトリだけにインストールし、実行のたびにトークンを対象の 1 リポジトリに絞る |
+    | Worker の実行時用（Worker の secret） | Cloudflare の Worker の secret の更新 API が受け付ける権限のうち、Individual Workers Editor | 対象の Worker だけに付ける。Workers Scripts Write など、アカウントのすべての Worker に及ぶ権限は使わない |
+
+  - 上の権限では Secret 名までは絞れない。Secret 名ごとの制限は、Sync の許可リスト（secrets-ops の一覧）で行う。
 - Cloudflare のデプロイ用 API トークンはプロダクトごとに分け、`<product>-secrets` に置く。
   権限はそのプロダクトのデプロイに要るものに絞り、トークンを作る権限（API Tokens Write）を持つトークンは使わない。
   ただし同じアカウントの Worker や D1 は、トークンを分けても守りきれない。これは受け入れたうえで分ける。
