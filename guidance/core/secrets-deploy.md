@@ -20,17 +20,20 @@
 | --- | --- |
 | `shared-secrets` | 複数のプロダクトで共通の認証情報（Discord の管理用ボットなど）の正本 |
 | `<product>-secrets` | そのプロダクトで使う値。共通の値が要るときも、ここに写したものを使う |
+| `admin-secrets` | 人のログインでしか読ませない管理用の値（下の一覧） |
 
 プロダクトで共通の値が要るときは、人がその値を `shared-secrets` から `<product>-secrets` へ写す。
 エージェントは値を写さない。
 どのプロダクトがどの共通の値の写しを持つかは、`tqer39/secrets-ops` の一覧に名前だけで残す。
-Private vault はサービスアカウントに権限を付けられないので、プロダクトの値の置き場所にしない。
-例外は次の 3 つだけとする。
+1Password の Private vault はサービスアカウントに権限を付けられないので、プロダクトの値の置き場所にしない。
+管理用の値も Private vault には置かず、専用の vault `admin-secrets` に置く。
+`admin-secrets` は、どのサービスアカウントにも読ませない。人のログインでだけ読む。
+`admin-secrets` に置くのは、次の 4 つだけとする。
 
-- サービスアカウントのトークンの控え（次の節）
 - Cloudflare の発行用トークン（項目 `cloudflare-token-minter`。「Cloudflare のトークン」の節）
-- Sync が GitHub Secrets や Worker の secret を書く資格情報の控え（「デプロイで使う値」の節）。
-  Cloudflare の Worker 書き込み用トークンの控えは、項目 `<product>-cloudflare-sync` とする。
+- サービスアカウントのトークンの控え（項目 `<product>-op-service-account`。「トークンの置き場所」の節）
+- Sync 用の GitHub App の鍵（「デプロイで使う値」の節）
+- Sync 用トークンの控え。Cloudflare の Worker 書き込み用トークンの控えは、項目 `<product>-cloudflare-sync` とする。
   その正本は secrets-ops の GitHub environment `<product>` の Secret とする
 
 ## サービスアカウント
@@ -50,7 +53,7 @@ Private vault はサービスアカウントに権限を付けられないので
 | --- | --- |
 | private の `tqer39/secrets-ops` の GitHub Secrets | プロダクトごとの environment に置く |
 | 手元のキーチェーン | サービス `<product>-op`、アカウント `service-account` |
-| トークンの控え | Private vault の項目 `<product>-op-service-account` |
+| トークンの控え | `admin-secrets` の項目 `<product>-op-service-account` |
 
 プロダクトのリポジトリ（roadmap など）の GitHub Secrets には置かない。
 手元で使うときは、キーチェーンからトークンを読み、`op` の子プロセスにだけ
@@ -92,7 +95,7 @@ dev-standards はこの決まりだけを配り、上の実行物を持たない
   1Password の値を変えたら Sync を流す。
 - Sync が GitHub Secrets や Worker の secret を書く資格情報は、プロダクトのサービスアカウントが届かない場所に分ける。
   - secrets-ops の側にだけ置き、どの `<product>-secrets` にも、どのサービスアカウントが読める vault にも置かない。
-    控えは Private vault に置く。
+    控え（GitHub App の鍵、Sync 用トークンの控え）は `admin-secrets` に置く。
   - 権限は、書き込みに使う API が受け付ける最小のものを配布先ごとに使う。
 
     | 配布先 | 資格情報の権限 | 絞り方 |
@@ -115,10 +118,10 @@ Cloudflare のトークンは役目ごとに分ける。
 
 | トークン | 権限 | 期限 | 置き場所 |
 | --- | --- | --- | --- |
-| 発行用 | アカウント所有。Account API Tokens Write だけ | 1 年 | Private vault の `cloudflare-token-minter` |
+| 発行用 | アカウント所有。Account API Tokens Write だけ | 1 年 | `admin-secrets` の `cloudflare-token-minter` |
 | infra | Terraform が作るリソースに要るもの | 1 時間 | 保存しない |
 | デプロイ用 | 対象の Worker だけに付けた Editor と、D1 Write。zone の権限は付けない | 1 年 | `<product>-secrets` |
-| Sync 用（Worker 書き込み用） | 対象の Worker だけに付けた Editor だけ | 1 年 | 正本は secrets-ops の GitHub environment `<product>` の Secret、控えは Private vault の `<product>-cloudflare-sync` |
+| Sync 用（Worker 書き込み用） | 対象の Worker だけに付けた Editor だけ | 1 年 | 正本は secrets-ops の GitHub environment `<product>` の Secret、控えは `admin-secrets` の `<product>-cloudflare-sync` |
 
 - 発行用トークンは、ほかのトークンを作るためだけに使う。人が作り、期限が来る前に作り直す。
   Terraform の実行やデプロイには使わない。
