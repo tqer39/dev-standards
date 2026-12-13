@@ -7,7 +7,7 @@ go = "1.27.5"
 node = "26.13.1"
 "npm:markdownlint-cli2" = "0.24.2"
 "npm:cspell" = "10.5.2"
-"aqua:zizmorcore/zizmor" = "1.32.0"
+"aqua:zizmorcore/zizmor" = "1.33.1"
 "aqua:betterleaks/betterleaks" = "1.10.1"
 
 [tasks.bootstrap]
