@@ -9,7 +9,8 @@
 #
 # リポジトリ固有の部分は環境変数で差し替える（mise task の env に書く）。
 #   RELEASE_CI_WORKFLOW    確かめる CI のワークフローのファイル名（既定 ci.yml）
-#   RELEASE_CI_JOB         成功を求める集約ジョブ名（既定 workflow-result）
+#   RELEASE_CI_JOB         成功を求める集約ジョブ名（既定 workflow-result）。jq の式に埋め込むので、
+#                          引用符とバックスラッシュを含む名前は扱わない。
 #   RELEASE_CI_TIMEOUT     CI の走行中に待つ上限秒数（既定 2700）
 #   RELEASE_VERSION_CMD    対象コミット（$1）に埋め込まれた版を X.Y.Z で出力するコマンド。
 #                          空なら版の埋め込みを確かめない（tag から版が決まる場合）。
@@ -47,6 +48,9 @@ done
 ci_workflow="${RELEASE_CI_WORKFLOW:-ci.yml}"
 ci_job="${RELEASE_CI_JOB:-workflow-result}"
 ci_timeout="${RELEASE_CI_TIMEOUT:-2700}"
+case "${ci_job}" in
+  *\"* | *\\*) echo "release: 中止: RELEASE_CI_JOB に引用符かバックスラッシュがある" >&2; exit 1 ;;
+esac
 version_cmd="${RELEASE_VERSION_CMD:-}"
 publish_cmd="${RELEASE_PUBLISH_CMD:-}"
 verify_cmd="${RELEASE_VERIFY_CMD:-}"

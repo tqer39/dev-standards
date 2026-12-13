@@ -15,7 +15,8 @@ deadline_remaining() {
 }
 
 # run_until_deadline <コマンド...>: 期限までの残り時間を上限にコマンドを実行する。
-# 上限を超えたらコマンドを、その子孫ごと TERM で止め、0 以外を返す。残り時間がなければ実行しない。
+# 上限を超えたらコマンドを、その子孫ごと TERM で止め、5 秒後も残っていれば KILL で止める。
+# 上限を超えたときは、コマンドの終了コードによらず 124 を返す。残り時間がなければ実行しない。
 # コマンドは set -m で自分のプロセスグループに置き、上限でグループごと止める。子の一覧を取って
 # 止める形では、孫（例: スクリプトの中の sleep）が残り、標準エラー出力を握ったまま
 # $(...) で呼んだ側を待たせるため。標準出力は一時ファイルに受けてから出す。
@@ -30,13 +31,14 @@ run_until_deadline() {
   "$@" </dev/null >"${out}" &
   pid=$!
   set +m
-  (sleep "${left}"; kill -TERM -- "-${pid}") >/dev/null 2>&1 &
+  (sleep "${left}"; : >"${out}.timeout"; kill -TERM -- "-${pid}"; sleep 5; kill -KILL -- "-${pid}") >/dev/null 2>&1 &
   watcher=$!
   wait "${pid}" || status=$?
   kill "${watcher}" 2>/dev/null || true
   wait "${watcher}" 2>/dev/null || true
+  [ ! -e "${out}.timeout" ] || status=124
   cat "${out}"
-  rm -f "${out}"
+  rm -f "${out}" "${out}.timeout"
   return "${status}"
 }
 
