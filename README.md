@@ -193,7 +193,8 @@ Windows の実行ファイル名は `dev-standards.exe`、他の OS では `dev-
 
 この節は dev-standards 本体の手順です。利用先の更新は、これまでどおり各利用先で PR を作ります。
 
-1. 本体の変更は PR を作らず `main` に直接コミットします。push する前に、手元の変更（`origin/main..HEAD`）を敵対的レビュー（開発レビュー番、または Codex のレビュー）に通し、止める指摘がなくなってから push します。
+1. 本体の変更は PR を作らず `main` に直接コミットします。push する前に `mise run check`、`mise run session:verify`、`mise run standards:finish` を通し、
+   手元の変更（`origin/main..HEAD`）を敵対的レビュー（開発レビュー番、または Codex のレビュー）に通して、止める指摘がなくなってから push します。
    push で CI（`ci.yml`）が走ります。`main` の CI（`workflow-result`）が通ることを確かめ、通らなければ直すコミットを足します。
 2. 公開する区切りで、`assets.go` の `Version` を次の版に上げたコミットを `main` に push します。
 3. `mise run release -- vX.Y.Z` で tag と GitHub Release を作ります。CI の成功は `release` が確かめます。

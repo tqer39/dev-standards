@@ -20,13 +20,12 @@ failures=0
 
 # gh のスタブ。CI の状態は STUB_CI_STATUS と STUB_CI_CONCLUSION、gh の遅さは STUB_GH_SLEEP、
 # Release は印のファイル（中身は「tag draft prerelease」）で表す。
-# 遅いスタブは exec で sleep に置き換わる。子の sleep が残ると出力のパイプを握り続け、
-# 負荷の高い CI で待ちの上限のテストが sleep の終わりまで待ってしまうため。
+# 遅いスタブは sleep を子として動かす。上限で止めるときに子孫まで止まることを確かめるため。
 mkdir -p "${root}/bin"
 cat >"${root}/bin/gh" <<'EOF'
 #!/bin/sh
 case "$1 $2" in
-  "run list"|"run view") [ -z "${STUB_GH_SLEEP:-}" ] || exec sleep "${STUB_GH_SLEEP}" ;;
+  "run list"|"run view") [ -z "${STUB_GH_SLEEP:-}" ] || sleep "${STUB_GH_SLEEP}" ;;
 esac
 case "$1 $2" in
   "auth status") exit 0 ;;
@@ -102,10 +101,10 @@ STUB_CI_CONCLUSION=failure expect "CI の失敗" 1 "success ではない: failur
 TEST_GH_REPO=other/repo expect "GH_REPO と origin の食い違い" 1 "一致しない" -- v0.0.2
 started=$(date +%s)
 STUB_CI_STATUS=in_progress RELEASE_CI_TIMEOUT=2 expect "CI の待ちの上限" 1 "以内に終わらない" -- v0.0.2
-expect_within "CI の待ちの上限" 15 "${started}"
+expect_within "CI の待ちの上限" 6 "${started}"
 started=$(date +%s)
 STUB_GH_SLEEP=30 RELEASE_CI_TIMEOUT=1 expect "遅い gh と待ちの上限" 1 "以内に取得できない" -- v0.0.2
-expect_within "遅い gh と待ちの上限" 15 "${started}"
+expect_within "遅い gh と待ちの上限" 3 "${started}"
 expect "dry-run" 0 "tag と Release は作っていない" -- v0.0.2 --dry-run
 if [ -n "$(git tag -l)" ] || [ -n "$(remote_tag v0.0.2)" ]; then
   echo "FAIL: dry-run が tag を作った"
@@ -176,7 +175,7 @@ expect "書き換えを外した後の公開" 0 "verified v0.0.7" -- v0.0.7
 
 # release-verify-go.sh は、Go の場所を決める処理も期限の中で行う。
 mkdir -p "${root}/gobin" "${root}/gomod"
-printf '#!/bin/sh\nexec sleep 30\n' >"${root}/gobin/go"
+printf '#!/bin/sh\nsleep 30\n' >"${root}/gobin/go"
 chmod +x "${root}/gobin/go"
 git_quiet init "${root}/gomod"
 echo "module example.com/m" >"${root}/gomod/go.mod"
@@ -190,7 +189,21 @@ if [ "${status}" -eq 0 ] || [[ "${out}" != *"Go の場所を 1 秒以内に決�
 else
   echo "ok: 遅い go env の上限"
 fi
-expect_within "遅い go env の上限" 15 "${started}"
+expect_within "遅い go env の上限" 3 "${started}"
+
+# run_until_deadline は、上限で孫のプロセスまで止め、$(...) で呼んだ側を待たせない。
+started=$(date +%s)
+# shellcheck disable=SC2016
+out="$("${test_bash}" -c '. "$1"; deadline_start 1; run_until_deadline sh -c "sh -c \"sleep 37; :\"; :"' release \
+  "$(dirname "${script}")/release-lib.sh" 2>&1)" && status=0 || status=$?
+if [ "${status}" -eq 0 ] || pgrep -f "sleep 37" >/dev/null; then
+  echo "FAIL: 上限で孫のプロセスを止める（終了コード ${status}）"
+  printf '%s\n' "${out}" | sed 's/^/  /'
+  failures=$((failures + 1))
+else
+  echo "ok: 上限で孫のプロセスを止める"
+fi
+expect_within "上限で孫のプロセスを止める" 3 "${started}"
 
 # shellcheck disable=SC2016
 echo "release-test: bash=$("${test_bash}" -c 'echo "${BASH_VERSION}"') locale=${utf8_locale}"

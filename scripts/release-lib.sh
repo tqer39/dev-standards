@@ -15,19 +15,22 @@ deadline_remaining() {
 }
 
 # run_until_deadline <コマンド...>: 期限までの残り時間を上限にコマンドを実行する。
-# 上限を超えたらコマンドとその子プロセスを TERM で止め、0 以外を返す。残り時間がなければ実行しない。
-# 標準出力は一時ファイルに受けてから出す。止めた後に残った子プロセスがパイプを開いたままだと、
-# $(...) で呼んだ側がその終了まで待たされるため。
+# 上限を超えたらコマンドを、その子孫ごと TERM で止め、0 以外を返す。残り時間がなければ実行しない。
+# コマンドは set -m で自分のプロセスグループに置き、上限でグループごと止める。子の一覧を取って
+# 止める形では、孫（例: スクリプトの中の sleep）が残り、標準エラー出力を握ったまま
+# $(...) で呼んだ側を待たせるため。標準出力は一時ファイルに受けてから出す。
+# set -m を外した状態では、Bash は後ろで動かすコマンドの標準入力を /dev/null にする。
+# set -m の下ではそうならないので、明示して端末の読み取りで止まらないようにする。
 run_until_deadline() {
   local left pid watcher out status=0
   left="$(deadline_remaining)"
   [ "${left}" -gt 0 ] || return 124
   out="$(mktemp)"
-  "$@" >"${out}" &
+  set -m
+  "$@" </dev/null >"${out}" &
   pid=$!
-  # 親を先に止める。子を先に止めると、親が次の処理へ進んでしまう。kids は PID の並びなので分割する。
-  # shellcheck disable=SC2086
-  (sleep "${left}"; kids="$(pgrep -P "${pid}")"; kill -TERM "${pid}"; [ -z "${kids}" ] || kill -TERM ${kids}) >/dev/null 2>&1 &
+  set +m
+  (sleep "${left}"; kill -TERM -- "-${pid}") >/dev/null 2>&1 &
   watcher=$!
   wait "${pid}" || status=$?
   kill "${watcher}" 2>/dev/null || true
