@@ -94,16 +94,17 @@ func releaseFiles(p *Plan, desired map[string]Snapshot, m Manifest, read func(st
 		}
 	}
 	for _, name := range releasePaths {
-		current, err := read(name)
-		if err != nil {
-			return err
-		}
 		_, owned := previous.Files[name]
 		if m.Release == nil {
 			if owned {
 				desired[name] = Snapshot{}
 			}
+			// 選んでいなければ、同じ名前の利用先のファイルは読まずに残す。
 			continue
+		}
+		current, err := read(name)
+		if err != nil {
+			return err
 		}
 		if current.Exists && !owned {
 			return fmt.Errorf("existing %s needs ownership resolution", name)

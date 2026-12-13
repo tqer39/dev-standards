@@ -136,6 +136,22 @@ func TestReleaseFlowRejectsConflictsAndInvalidValues(t *testing.T) {
 	}
 	write(t, tree.Root, ".standards/tasks.project.toml", "# リポジトリ固有のタスク。共通の予約名は定義しない。\n")
 
+	// release を選んでいなければ、同じ名前の利用先のファイル（symlink でも）を読まずに残す。
+	setRelease(t, tree.Root, nil)
+	if err := os.MkdirAll(filepath.Join(tree.Root, releaseDir), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../../go.mod", filepath.Join(tree.Root, releasePaths[0])); err != nil {
+		t.Fatal(err)
+	}
+	if plan, err := tree.Plan(Request{Mode: "reapply"}); err != nil || len(plan.Changes) != 0 {
+		t.Fatalf("an unselected release read a project file: %+v %v", plan, err)
+	}
+	if err := os.Remove(filepath.Join(tree.Root, releasePaths[0])); err != nil {
+		t.Fatal(err)
+	}
+	setRelease(t, tree.Root, valid)
+
 	write(t, tree.Root, releasePaths[0], "#!/bin/sh\n")
 	if _, err := tree.Plan(Request{Mode: "reapply"}); err == nil || !strings.Contains(err.Error(), "ownership") {
 		t.Fatalf("overwrote an unowned script: %v", err)

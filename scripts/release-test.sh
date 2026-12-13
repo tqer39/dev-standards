@@ -205,7 +205,7 @@ fi
 TEST_PUBLISH_CMD="${dispatch_cmd}" expect "release ワークフローの公開済みからの再実行" 0 "作成済み" -- v0.0.8
 [ "$(wc -l <"${root}/dispatch-log")" -eq 2 ] || { echo "FAIL: 公開済みで release ワークフローを起動した"; failures=$((failures + 1)); }
 
-# 起動先を変える引数は受け付けない。run の URL が返らないときは、新しい run が 1 つに決まるときだけ使う。
+# 起動先を変える引数は受け付けない。run は gh workflow run が返す URL でだけ特定する。
 commit_version 0.0.9
 # shellcheck disable=SC2016
 TEST_PUBLISH_CMD='bash "'"${release_dir}"'/release-dispatch.sh" "$1" "$3" release.yml --ref main' \
@@ -220,7 +220,23 @@ TEST_PUBLISH_CMD="${dispatch_cmd}" expect "URL の run による公開" 0 "verif
 git_quiet commit --allow-empty -m "版の埋め込みなし"
 git_quiet push origin HEAD:main
 expect "版の埋め込みの確認あり" 1 "埋め込まれた版が 0.0.9" -- v0.0.10
+# push.followTags が有効でも、手元の注釈付き tag を一緒に送らない。
+git config push.followTags true
+git_quiet tag -a extra -m 注釈 HEAD
 TEST_VERSION_CMD="" expect "版の埋め込みの確認なし" 0 "verified v0.0.10" -- v0.0.10
+if [ -n "$(remote_tag extra)" ]; then
+  echo "FAIL: 指定していない tag を送った"
+  failures=$((failures + 1))
+fi
+git_quiet tag -d extra
+git config --unset push.followTags
+
+# push 済みの tag からの再開でも、main に含まれないコミットは公開しない。
+git switch -q -c side
+git_quiet commit --allow-empty -m "main にないコミット"
+git_quiet push origin "HEAD:refs/tags/v0.0.20"
+git switch -q main
+TEST_VERSION_CMD="" expect "main に含まれない tag からの再開" 1 "origin/main に含まれない" -- v0.0.20
 
 # release-verify-go.sh は、Go の場所を決める処理も期限の中で行う。
 mkdir -p "${root}/gobin" "${root}/gomod"

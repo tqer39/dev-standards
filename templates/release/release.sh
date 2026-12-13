@@ -130,7 +130,7 @@ check_ci() {
   local sha="$1" run run_id status conclusion
   deadline_start "${ci_timeout}"
   while :; do
-    run="$(run_until_deadline gh run list --repo "${repo}" --workflow "${ci_workflow}" --event push --commit "${sha}" --limit 20 \
+    run="$(run_until_deadline gh run list --repo "${repo}" --workflow "${ci_workflow}" --event push --branch main --commit "${sha}" --limit 20 \
       --json databaseId,status,createdAt --jq 'sort_by(.createdAt) | last | select(. != null) | "\(.databaseId) \(.status)"')" ||
       fail "CI の実行を ${ci_timeout} 秒以内に取得できない"
     [ -n "${run}" ] || fail "${sha} に対する CI（${ci_workflow}、push）の実行がない。main へ push したコミットか確認する"
@@ -185,6 +185,7 @@ target="$(remote_tag_commit "${tag}")"
 if [ -n "${target}" ]; then
   # tag は push 済み。付け替えられないので、その tag が指すコミットで続きを進める。
   info "${tag} は origin に push 済み（${target}）。続きから進める"
+  git merge-base --is-ancestor "${target}" origin/main || fail "origin の tag ${tag} が指す ${target} は origin/main に含まれない"
   check_embedded_version "${target}"
   check_ci "${target}"
 else
@@ -229,7 +230,8 @@ if [ -z "${pushed}" ]; then
   # ローカルの tag を介さず、確かめたコミットの SHA をそのまま origin の tag にする。
   # 送信先の URL は直前に確かめ直す。URL を直接指定しても同じ書き換えがかかるため、送信は origin へ行う。
   [ "$(git remote get-url --push --all origin)" = "${origin_push_urls}" ] || fail "origin の送信先が確認後に変わった"
-  git push origin "${target}:refs/tags/${tag}"
+  # push.followTags が有効でも、指定した tag のほかは送らない。
+  git push --no-follow-tags origin "${target}:refs/tags/${tag}"
   info "tag ${tag} を push した"
   pushed="$(remote_tag_commit "${tag}")"
 fi
