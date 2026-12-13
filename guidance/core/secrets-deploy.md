@@ -25,7 +25,13 @@
 エージェントは値を写さない。
 どのプロダクトがどの共通の値の写しを持つかは、`tqer39/secrets-ops` の一覧に名前だけで残す。
 Private vault はサービスアカウントに権限を付けられないので、プロダクトの値の置き場所にしない。
-例外は、次のサービスアカウントのトークンの控えだけとする。
+例外は次の 3 つだけとする。
+
+- サービスアカウントのトークンの控え（次の節）
+- Cloudflare の発行用トークン（項目 `cloudflare-token-minter`。「Cloudflare のトークン」の節）
+- Sync が GitHub Secrets や Worker の secret を書く資格情報の控え（「デプロイで使う値」の節）。
+  Cloudflare の Worker 書き込み用トークンの控えは、項目 `<product>-cloudflare-sync` とする。
+  その正本は secrets-ops の GitHub environment `<product>` の Secret とする
 
 ## サービスアカウント
 
@@ -60,6 +66,9 @@ Private vault はサービスアカウントに権限を付けられないので
 | Discord のチャンネルと webhook | `tqer39/secrets-ops` の mise タスク、または人の操作 |
 | Cloudflare のリソース | 各プロダクトの `infra/` |
 
+Custom Domain は各プロダクトの `infra/` の Terraform だけが持つ。
+デプロイ（wrangler）の設定に routes や Custom Domain を書かず、二重に管理しない。
+
 Discord のチャンネルと webhook は、各プロダクトの `infra/` では作らない。
 管理用ボットのトークンは `shared-secrets` にあり、プロダクトのサービスアカウントは読めないため。
 作ったあとは、webhook の URL だけを `<product>-secrets` に入れる。
@@ -75,7 +84,7 @@ dev-standards はこの決まりだけを配り、上の実行物を持たない
   | 配布先 | 入れる値の例 | 入れない値 |
   | --- | --- | --- |
   | CI 用（プロダクトのリポジトリの GitHub Secrets） | Cloudflare のデプロイ用トークン | Worker の実行時の値 |
-  | Worker の実行時用（Worker の secret） | OAuth の client secret、Cookie の署名の鍵 | Cloudflare のデプロイ用トークン |
+  | Worker の実行時用（Worker の secret） | GitHub App の client secret、Cookie の署名の鍵 | Cloudflare のデプロイ用トークン |
 
 - 配布先ごとに入れてよいキーを、secrets-ops の一覧で名前だけで決める。
   Sync は一覧にないキーを入れない。1 つのキーを両方の配布先に入れない。
@@ -94,9 +103,30 @@ dev-standards はこの決まりだけを配り、上の実行物を持たない
   - 上の権限では Secret 名までは絞れない。Secret 名ごとの制限は、Sync の許可リスト（secrets-ops の一覧）で行う。
 - Cloudflare のデプロイ用 API トークンはプロダクトごとに分け、`<product>-secrets` に置く。
   権限はそのプロダクトのデプロイに要るものに絞り、トークンを作る権限（API Tokens Write）を持つトークンは使わない。
-  ただし同じアカウントの Worker や D1 は、トークンを分けても守りきれない。これは受け入れたうえで分ける。
+  ただし D1 の権限はアカウント単位でしか絞れない。
+  同じアカウントのほかのプロダクトの D1 は、トークンを分けても守りきれない。これは受け入れたうえで分ける。
+  トークンの種類と権限は次の節に従う。
 - Sync の結果は、Discord の Sync 専用のチャンネルへ通知する。通知には値も `op://` などの参照も載せない。
 - プロダクトの通知の webhook の URL は `<product>-secrets` に置く。
+
+## Cloudflare のトークン
+
+Cloudflare のトークンは役目ごとに分ける。
+
+| トークン | 権限 | 期限 | 置き場所 |
+| --- | --- | --- | --- |
+| 発行用 | アカウント所有。Account API Tokens Write だけ | 1 年 | Private vault の `cloudflare-token-minter` |
+| infra | Terraform が作るリソースに要るもの | 1 時間 | 保存しない |
+| デプロイ用 | 対象の Worker だけに付けた Editor と、D1 Write。zone の権限は付けない | 1 年 | `<product>-secrets` |
+| Sync 用（Worker 書き込み用） | 対象の Worker だけに付けた Editor だけ | 1 年 | 正本は secrets-ops の GitHub environment `<product>` の Secret、控えは Private vault の `<product>-cloudflare-sync` |
+
+- 発行用トークンは、ほかのトークンを作るためだけに使う。人が作り、期限が来る前に作り直す。
+  Terraform の実行やデプロイには使わない。
+- infra トークンは、Terraform を流すたびに発行用トークンから作り、実行が終わったら消す。
+  値は子プロセスの環境変数で Terraform に渡し、変数やファイルに残さない。
+- デプロイ用と Sync 用のトークンは、Terraform で作らない。state に値が残る。
+- Sync 用のトークンは、デプロイ用のトークンと分ける。プロダクトのサービスアカウントとプロダクトのリポジトリから読めない場所に置く。
+  個別の Worker の Editor は secret 以外（コードなど）も更新できるので、分けてもコードの書き換えまでは防げない。
 
 ## 共通の値を入れ替える
 
@@ -121,18 +151,18 @@ secrets-ops の Sync が動いてから、この決まりに移す。
 
 プロダクトごと:
 
-- GitHub OAuth App の作成と、client secret などの値の `<product>-secrets` への登録
+- ログイン用の GitHub App の作成の画面での承認（manifest のクリック）
 - サービスアカウントの作成と、期限前の作り直しの承認
 - 共通の値を `shared-secrets` から `<product>-secrets` へ写すことと、入れ替えのときの写しの更新
-- Cloudflare のプロダクト用デプロイトークンの発行
+- Terraform の plan を見て apply を承認する
 - terraform-github などの PR のマージ
 
 最初の 1 回だけ:
 
 - Cloudflare のアカウントの作成
+- Cloudflare の発行用トークンの作成（年 1 回の作り直し）
 - Discord の管理用ボットの作成
 - `shared-secrets` の作成と共通の値の登録
-- Discord の Sync 専用のチャンネルの作成
 - ドメインの購入
 
 ## 検証の範囲
