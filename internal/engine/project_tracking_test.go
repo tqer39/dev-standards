@@ -105,7 +105,7 @@ func TestSharedGuidanceUpgradeFromPreviousGuidance(t *testing.T) {
 	}
 	roadmapLocal := "# 利用先の進捗設定\n\n利用先固有の roadmap の取り組み。\n"
 	cases := []upgradeCase{}
-	for _, rule := range []string{"PROCESS-PROJECT-TRACKING", "PROCESS-AI-DISCLOSURE", "PROCESS-JAPANESE-WRITING", "PROCESS-WORKTREE", "CORE-TYPESCRIPT-TSRS", "CORE-DEPENDABOT-ALERTS", "PROCESS-SECRETS-DEPLOY"} {
+	for _, rule := range []string{"PROCESS-PROJECT-TRACKING", "PROCESS-AI-DISCLOSURE", "PROCESS-JAPANESE-WRITING", "PROCESS-WORKTREE", "CORE-TYPESCRIPT-TSRS", "CORE-DEPENDABOT-ALERTS", "PROCESS-SECRETS-DEPLOY", "PROCESS-MAIN-DIRECT-RELEASE"} {
 		cases = append(cases, upgradeCase{rule, rule, "0.4.18", roadmapLocal})
 	}
 	// v0.4.50 の Linear 版から更新し、旧 Linear の固有文書が残る利用先。

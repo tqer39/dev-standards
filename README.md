@@ -230,7 +230,8 @@ push 済みの tag は、コミットを直接指す軽量 tag だけを再開�
 origin の取得先と送信先は、pushurl や `url.<base>.insteadOf`・`pushInsteadOf` の書き換えを反映した URL をすべて調べます。
 1 つでも別のリポジトリなら、tag を送る前に止まります。`GH_REPO` を指定した場合は、そのすべてが `GH_REPO` と一致する必要があります。
 
-手順の本体 `scripts/release.sh` はリポジトリに依存せず、macOS 標準の Bash 3.2 でも動きます。
+手順の本体 `templates/release/release.sh` はリポジトリに依存せず、macOS 標準の Bash 3.2 でも動きます。
+利用先にも同じものを配ります（次の「版を固定して使われるリポジトリの公開の流れ」）。
 `mise run release:test`（`check` に含む）は、gh のスタブとローカルの bare リポジトリで確認・公開・再開・停止の各経路を、macOS では `/bin/bash` 3.2 と UTF-8 の locale で確かめます。
 
 dev-standards 固有の部分は `mise.toml` の `release` タスクの `env` で渡します。
@@ -240,7 +241,36 @@ dev-standards 固有の部分は `mise.toml` の `release` タスクの `env` �
 | `RELEASE_CI_WORKFLOW`・`RELEASE_CI_JOB` | `ci.yml`・`workflow-result` | 同じ値 |
 | `RELEASE_VERSION_CMD` | `assets.go` の `Version` を読む | 版の埋め込みを確かめない |
 | `RELEASE_PUBLISH_CMD` | 指定しない | `gh release create` で作る |
-| `RELEASE_VERIFY_CMD` | `scripts/release-verify-go.sh`（proxy と `go run`） | 公開後の確認を省く |
+| `RELEASE_VERIFY_CMD` | `templates/release/release-verify-go.sh`（proxy と `go run`） | 公開後の確認を省く |
+
+## 版を固定して使われるリポジトリの公開の流れ
+
+GitHub Action や CLI のように、利用先が tag や Release の版を固定して使うリポジトリは、
+dev-standards 本体と同じ流れ（`main` への直接コミットと `mise run release`）を選べます。
+`.standards/repository.yml` に `release` を足し、`plan` と `apply` で再生成します。
+
+```yaml
+release:
+  ciWorkflow: ci.yml
+  ciJob: workflow-result
+  versionCommand: git show "$1:pyproject.toml" | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1
+  publishCommand: bash .standards/release/release-dispatch.sh "$1" "$3" release.yml -f version="$1"
+  verifyCommand: bash .standards/release/release-verify-go.sh "$1" cmd/example
+```
+
+`ciWorkflow` と `ciJob` は必須です。ほかの値は、上の表の環境変数（`RELEASE_VERSION_CMD`、`RELEASE_PUBLISH_CMD`、`RELEASE_VERIFY_CMD`）として渡し、省略すると空になります。
+`plan` は `.standards/release/` に公開の手順を、`.standards/tasks.standards.toml` に `release` タスクを生成します。
+`release` タスクを `.standards/tasks.project.toml` や `.standards/mise.project.toml` に定義していると止まります。
+`release` を外して再生成すると、生成した手順とタスクを削除します。
+
+- 版の埋め込みがないリポジトリは `versionCommand` を省きます。
+- Go のモジュールでないリポジトリは `verifyCommand` を省きます。
+  Go でも `go run` で版が出ない（ldflags で埋め込む）なら、`release-verify-go.sh` のパッケージを省くと proxy だけを確かめます。
+- workflow_dispatch の release ワークフローを持つリポジトリは、`publishCommand` に `release-dispatch.sh` を書きます。
+  ワークフローを push 済みの tag の上で起動し、起動した run の完了と結果を確かめます。Release ができたことは `release.sh` が確かめます。
+  ワークフローは tag を作らず、起動した tag を使う形にします。
+
+開発の決まり（push 前の敵対的レビュー、push 後の CI の確認など）は共通ルール `PROCESS-MAIN-DIRECT-RELEASE` として配ります。
 
 ## 自律保守を含む初回導入
 

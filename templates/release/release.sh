@@ -3,8 +3,9 @@
 # tag は ruleset で付け替え・削除できないため、作る前の確認を厚くし、
 # 途中で止まったら同じコマンドの再実行で続きから進める。
 #
-# 使い方: scripts/release.sh vX.Y.Z [--dry-run]
-#   通常は mise run release -- vX.Y.Z [--dry-run] から呼ぶ。
+# 使い方: bash <このファイル> vX.Y.Z [--dry-run]
+#   通常は mise run release -- vX.Y.Z [--dry-run] から呼ぶ。dev-standards 本体は templates/release/ のものを、
+#   repository.yml に release を設定した利用先は .standards/release/ に生成したものを使う。
 #
 # リポジトリ固有の部分は環境変数で差し替える（mise task の env に書く）。
 #   RELEASE_CI_WORKFLOW    確かめる CI のワークフローのファイル名（既定 ci.yml）
@@ -14,20 +15,21 @@
 #                          空なら版の埋め込みを確かめない（tag から版が決まる場合）。
 #   RELEASE_PUBLISH_CMD    tag（$1）、前の tag（$2）、コミット（$3）を受けて Release を作るコマンド。
 #                          空なら gh release create で作る。既存の release ワークフローを
-#                          workflow_dispatch で起動する場合などに差し替える。
+#                          workflow_dispatch で起動する場合は release-dispatch.sh に差し替える。
 #   GH_REPO                GitHub のリポジトリ（owner/name）。空なら origin から決める。
 #                          指定したときも origin と同じリポジトリでなければ止まる。
 #   RELEASE_VERIFY_CMD     公開後に tag（$1）を受けて利用先からの取得を確かめるコマンド。空なら省く。
+#   RELEASE_PUBLISH_CMD と RELEASE_VERIFY_CMD には、確かめたリポジトリを GH_REPO として渡す。
 #
 # macOS 標準の Bash 3.2 でも動かす。Bash 3.2 は UTF-8 の locale で、$name の直後の
 # 全角文字の一部を変数名に含めてしまうため、変数は常に ${name} と書く。
 # ローカルの tag は作らず、確かめたコミットの SHA を直接 origin の tag として push する。
 set -euo pipefail
-# shellcheck source=scripts/release-lib.sh
+# shellcheck source=templates/release/release-lib.sh
 . "$(cd "$(dirname "$0")" && pwd)/release-lib.sh"
 
 usage() {
-  echo "usage: scripts/release.sh vX.Y.Z [--dry-run]" >&2
+  echo "usage: release.sh vX.Y.Z [--dry-run]" >&2
   exit 2
 }
 
@@ -230,6 +232,8 @@ fi
 # 確認の後に別の実行が同じ tag を別のコミットへ作っていたら、確認していないコミットを公開しない。
 [ "${pushed}" = "${target}" ] || fail "origin の tag ${tag} が確認したコミット ${target} ではなく ${pushed:-なし} を指している"
 
+# 差し替えたコマンドの gh も、確かめたリポジトリを操作するようにする。
+export GH_REPO="${repo}"
 state="$(release_state)"
 if [ "${state}" = published ]; then
   info "GitHub Release ${tag} は作成済み"

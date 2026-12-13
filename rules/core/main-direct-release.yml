@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "PROCESS-MAIN-DIRECT-RELEASE",
+  "revision": 1,
+  "status": "active",
+  "title": "版を固定して使われるリポジトリは main に直接コミットし、mise run release で公開する",
+  "rationale": "版を固定して使われるリポジトリでは、利用先が採るのは tag と Release で、PR は区切りにならない。PR の待ちを省く代わりに、push 前の敵対的レビューと push 後の CI、公開前の確認を release の手順に集める。",
+  "appliesTo": {"profiles": ["base"]},
+  "phases": ["pr", "release"],
+  "enforcement": {"level": "warning", "waivable": false},
+  "checks": [
+    {"id": "review", "type": "review", "handler": "main-direct-release", "parameters": {}}
+  ],
+  "remediation": {
+    "mode": "assisted",
+    "handler": "main-direct-release",
+    "instructions": ".standards/repository.yml に release を設定したリポジトリにだけ適用する。変更は PR を作らず main に直接コミットする。push の前に手元の変更（origin/main..HEAD）を敵対的レビュー（Codex など）に通し、止める指摘がなくなってから push する。push の後は main の CI（release.ciWorkflow の release.ciJob）が通ることを確かめ、通らなければ直すコミットを足す。公開は mise run release -- vX.Y.Z で行い、先に --dry-run で確かめる。tag の付け替え・削除と force push はしない。Renovate の PR と利用先の更新 PR は PR で扱う。"
+  },
+  "guidance": "guidance/core/main-direct-release.md",
+  "references": [
+    "https://cli.github.com/manual/gh_release_create",
+    "https://cli.github.com/manual/gh_workflow_run",
+    "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets"
+  ]
+}

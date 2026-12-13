@@ -39,6 +39,7 @@ type Manifest struct {
 		MinimumSamples  int      `json:"minimumSamples"`
 		BreachWindows   int      `json:"breachWindows"`
 	} `json:"ci"`
+	Release *Release `json:"release,omitempty"`
 }
 type Component struct {
 	Name    string `json:"name"`

@@ -189,6 +189,45 @@
         "breachWindows"
       ]
     },
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ciWorkflow": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[A-Za-z0-9_.-]+\\.ya?ml$"
+        },
+        "ciJob": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+        },
+        "versionCommand": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+        },
+        "publishCommand": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+        },
+        "verifyCommand": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+        }
+      },
+      "required": [
+        "ciWorkflow",
+        "ciJob"
+      ]
+    },
     "companions": {
       "type": "array",
       "minItems": 1,

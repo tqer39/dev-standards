@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# scripts/release.sh のテスト。GitHub には触れず、ローカルの bare リポジトリと gh のスタブで動かす。
+# templates/release/ の公開手順のテスト。GitHub には触れず、ローカルの bare リポジトリと gh のスタブで動かす。
 # macOS では標準の /bin/bash（3.2）で、UTF-8 の locale を付けて実行する。
 #
 # 使い方: scripts/release-test.sh
 # 環境変数: RELEASE_TEST_BASH  release.sh を実行する bash（既定は /bin/bash、なければ PATH の bash）
 set -euo pipefail
 
-script="$(cd "$(dirname "$0")" && pwd)/release.sh"
+release_dir="$(cd "$(dirname "$0")/../templates/release" && pwd)"
+script="${release_dir}/release.sh"
 test_bash="${RELEASE_TEST_BASH:-}"
 if [ -z "${test_bash}" ]; then
   if [ -x /bin/bash ]; then test_bash=/bin/bash; else test_bash="$(command -v bash)"; fi
@@ -29,8 +30,24 @@ case "$1 $2" in
 esac
 case "$1 $2" in
   "auth status") exit 0 ;;
-  "run list") echo "100 ${STUB_CI_STATUS:-completed}" ;;
-  "run view") echo "${STUB_CI_CONCLUSION:-success}" ;;
+  "run list")
+    case " $* " in
+      # 起動した release ワークフローの run は 201 から順に番号を振る。
+      *" workflow_dispatch "*)
+        n="$(cat "${STUB_STATE}/dispatched" 2>/dev/null || echo 0)"
+        while [ "${n}" -gt 0 ]; do echo $((200 + n)); n=$((n - 1)); done ;;
+      *) echo "100 ${STUB_CI_STATUS:-completed}" ;;
+    esac ;;
+  "run view")
+    case "$3" in
+      2*) echo "completed ${STUB_DISPATCH_CONCLUSION:-success}" ;;
+      *) echo "${STUB_CI_CONCLUSION:-success}" ;;
+    esac ;;
+  "workflow run")
+    # 引数は workflow run <file> --repo <repo> --ref <tag> ...。成功するワークフローは Release を作る。
+    echo "GH_REPO=${GH_REPO} $*" >>"${STUB_STATE}/dispatch-log"
+    echo $(($(cat "${STUB_STATE}/dispatched" 2>/dev/null || echo 0) + 1)) >"${STUB_STATE}/dispatched"
+    [ "${STUB_DISPATCH_CONCLUSION:-success}" != success ] || echo "$7 false false" >"${STUB_STATE}/release-$7" ;;
   "release view")
     if [ -f "${STUB_STATE}/release-$3" ]; then cat "${STUB_STATE}/release-$3"; else echo "release not found" >&2; exit 1; fi ;;
   "release create") echo "$3 false false" >"${STUB_STATE}/release-$3" ;;
@@ -62,7 +79,8 @@ commit_version 0.0.2
 run_release() {
   env PATH="${root}/bin:${PATH}" LC_ALL="${utf8_locale}" LANG="${utf8_locale}" GH_REPO="${TEST_GH_REPO:-owner/repo}" \
     RELEASE_TEST_REMOTE_URL="${root}/origin.git" RELEASE_TEST_REMOTE_REPO=owner/repo \
-    STUB_STATE="${root}" RELEASE_VERSION_CMD='git show "$1:VERSION"' RELEASE_VERIFY_CMD='echo "verified $1"' \
+    STUB_STATE="${root}" RELEASE_VERSION_CMD="${TEST_VERSION_CMD-git show \"\$1:VERSION\"}" RELEASE_VERIFY_CMD='echo "verified $1"' \
+    RELEASE_PUBLISH_CMD="${TEST_PUBLISH_CMD:-}" \
     "${test_bash}" "${script}" "$@" 2>&1
 }
 
@@ -173,6 +191,28 @@ expect_no_tag_sent "insteadOf"
 git config --unset "url.${root}/evil.git.insteadOf"
 expect "書き換えを外した後の公開" 0 "verified v0.0.7" -- v0.0.7
 
+# 既存の release ワークフローを起動して公開する。tag の上で起動し、run の結果と Release を確かめる。
+# shellcheck disable=SC2016
+dispatch_cmd='bash "'"${release_dir}"'/release-dispatch.sh" "$1" "$3" release.yml -f version="$1"'
+commit_version 0.0.8
+TEST_PUBLISH_CMD="${dispatch_cmd}" STUB_DISPATCH_CONCLUSION=failure expect "release ワークフローの失敗" 1 "success ではない: failure" -- v0.0.8
+[ ! -f "${root}/release-v0.0.8" ] || { echo "FAIL: 失敗した run で Release が作られた"; failures=$((failures + 1)); }
+TEST_PUBLISH_CMD="${dispatch_cmd}" expect "release ワークフローの再起動による公開" 0 "verified v0.0.8" -- v0.0.8
+if ! grep -q "^GH_REPO=owner/repo workflow run release.yml --repo owner/repo --ref v0.0.8 -f version=v0.0.8$" "${root}/dispatch-log" ||
+  [ "$(wc -l <"${root}/dispatch-log")" -ne 2 ]; then
+  echo "FAIL: release ワークフローの起動の引数が想定と違う"
+  sed 's/^/  /' "${root}/dispatch-log"
+  failures=$((failures + 1))
+fi
+TEST_PUBLISH_CMD="${dispatch_cmd}" expect "release ワークフローの公開済みからの再実行" 0 "作成済み" -- v0.0.8
+[ "$(wc -l <"${root}/dispatch-log")" -eq 2 ] || { echo "FAIL: 公開済みで release ワークフローを起動した"; failures=$((failures + 1)); }
+
+# 版の埋め込みがないリポジトリは、版の一致を確かめずに公開する（VERSION は 0.0.8 のまま）。
+git_quiet commit --allow-empty -m "版の埋め込みなし"
+git_quiet push origin HEAD:main
+expect "版の埋め込みの確認あり" 1 "埋め込まれた版が 0.0.8" -- v0.0.10
+TEST_VERSION_CMD="" expect "版の埋め込みの確認なし" 0 "verified v0.0.10" -- v0.0.10
+
 # release-verify-go.sh は、Go の場所を決める処理も期限の中で行う。
 mkdir -p "${root}/gobin" "${root}/gomod"
 printf '#!/bin/sh\nsleep 30\n' >"${root}/gobin/go"
@@ -181,7 +221,7 @@ git_quiet init "${root}/gomod"
 echo "module example.com/m" >"${root}/gomod/go.mod"
 started=$(date +%s)
 out="$(cd "${root}/gomod" && env PATH="${root}/gobin:${PATH}" RELEASE_PROXY_TIMEOUT=1 \
-  "${test_bash}" "$(dirname "${script}")/release-verify-go.sh" v0.0.1 cmd/m 2>&1)" && status=0 || status=$?
+  "${test_bash}" "${release_dir}/release-verify-go.sh" v0.0.1 cmd/m 2>&1)" && status=0 || status=$?
 if [ "${status}" -eq 0 ] || [[ "${out}" != *"Go の場所を 1 秒以内に決められない"* ]]; then
   echo "FAIL: 遅い go env の上限（終了コード ${status}）"
   printf '%s\n' "${out}" | sed 's/^/  /'
@@ -195,7 +235,7 @@ expect_within "遅い go env の上限" 3 "${started}"
 started=$(date +%s)
 # shellcheck disable=SC2016
 out="$("${test_bash}" -c '. "$1"; deadline_start 1; run_until_deadline sh -c "sh -c \"sleep 37; :\"; :"' release \
-  "$(dirname "${script}")/release-lib.sh" 2>&1)" && status=0 || status=$?
+  "${release_dir}/release-lib.sh" 2>&1)" && status=0 || status=$?
 if [ "${status}" -eq 0 ] || pgrep -f "sleep 37" >/dev/null; then
   echo "FAIL: 上限で孫のプロセスを止める（終了コード ${status}）"
   printf '%s\n' "${out}" | sed 's/^/  /'

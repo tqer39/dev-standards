@@ -1,20 +1,23 @@
 #!/usr/bin/env bash
 # Go module の公開後の確認。release.sh の RELEASE_VERIFY_CMD から呼ぶ。
-# proxy.golang.org の @v/<tag>.info が 200 になり、利用先と同じ取得経路の
+# proxy.golang.org の @v/<tag>.info が 200 になり、パッケージを指定したときは、利用先と同じ取得経路の
 # go run <package>@<tag> version が版を出力することを確かめる。反映待ちは再試行する。
+# 版を ldflags で埋め込むなど、go run では版が出ないリポジトリはパッケージを省き、proxy だけを確かめる。
 #
-# 使い方: scripts/release-verify-go.sh vX.Y.Z <module 内のパッケージ（例: cmd/dev-standards）>
+# 使い方: bash release-verify-go.sh vX.Y.Z [<module 内のパッケージ（例: cmd/dev-standards）>]
 # 環境変数: RELEASE_PROXY_TIMEOUT  反映を待つ上限秒数（既定 900）。curl と go の実行時間を含む。
 set -euo pipefail
-# shellcheck source=scripts/release-lib.sh
+# shellcheck source=templates/release/release-lib.sh
 . "$(cd "$(dirname "$0")" && pwd)/release-lib.sh"
 
-[ "$#" -eq 2 ] || { echo "usage: scripts/release-verify-go.sh vX.Y.Z <package>" >&2; exit 2; }
+[ "$#" -eq 1 ] || [ "$#" -eq 2 ] || { echo "usage: release-verify-go.sh vX.Y.Z [<package>]" >&2; exit 2; }
 tag="$1"
 version="${tag#v}"
 cd "$(git rev-parse --show-toplevel)"
 module="$(sed -n 's/^module \(.*\)$/\1/p' go.mod)"
-package="${module}/$2"
+[ -n "${module}" ] || { echo "release: 中止: go.mod から module を読めない" >&2; exit 1; }
+package=""
+[ -z "${2:-}" ] || package="${module}/$2"
 timeout="${RELEASE_PROXY_TIMEOUT:-900}"
 
 info() {
@@ -42,6 +45,7 @@ until run_until_deadline curl -fsS -o /dev/null "https://proxy.golang.org/${modu
   wait_or_fail "proxy.golang.org の @v/${tag}.info"
 done
 info "proxy.golang.org: @v/${tag}.info は 200"
+[ -n "${package}" ] || exit 0
 
 dir="$(mktemp -d)"
 trap 'rm -rf "${dir}"' EXIT

@@ -128,6 +128,7 @@ func (t *Tree) Plan(req Request) (*Plan, error) {
 	if len(automationPathsFor(m)) > 0 {
 		managedPaths = append(managedPaths, automationPathsFor(m)...)
 	}
+	managedPaths = append(managedPaths, releasePathsFor(m)...)
 	inputs := automationInputs
 	if contains(m.AI.Targets, "claudecode") {
 		inputs = append(append([]string{}, inputs...), claudeInputs...)
@@ -270,6 +271,9 @@ func (t *Tree) Plan(req Request) (*Plan, error) {
 	if err := validateCompanionTasks(m, p.Inputs[".standards/tasks.project.toml"].Content); err != nil {
 		return nil, err
 	}
+	if err := validateReleaseTask(m, p.Inputs[".standards/tasks.project.toml"].Content, miseLocal); err != nil {
+		return nil, err
+	}
 	rootMise, err := renderMiseFor(miseLocal, component.Profile)
 	if err != nil {
 		return nil, err
@@ -375,6 +379,14 @@ func (t *Tree) Plan(req Request) (*Plan, error) {
 	if len(m.AI.Targets) > 0 {
 		desired[".standards/tasks.standards.toml"] = file(automatedTasksFor(tasksWithCompanions(m, p.Inputs[".standards/tasks.project.toml"].Content)) + runtimeInstallTask(rootMise, p.Inputs[".standards/tasks.project.toml"].Content))
 	}
+	if m.Release != nil {
+		tasks := desired[".standards/tasks.standards.toml"]
+		tasks.Content += releaseTask(m.Release)
+		desired[".standards/tasks.standards.toml"] = tasks
+	}
+	if err := releaseFiles(p, desired, m, read); err != nil {
+		return nil, err
+	}
 	required := append([]string{vendorPath}, componentInputs(component)...)
 	for _, c := range m.Companions {
 		required = append(required, companionMarker(c))
@@ -382,6 +394,7 @@ func (t *Tree) Plan(req Request) (*Plan, error) {
 	if len(automationPathsFor(m)) > 0 {
 		required = append(required, automationPathsFor(m)...)
 	}
+	required = append(required, releasePathsFor(m)...)
 	if contains(m.AI.Targets, "claudecode") {
 		// Without the sources, a fresh clone cannot reapply the merged Claude files.
 		required = append(required, claudeInstructionsSource, claudeSettingsSource)
@@ -422,7 +435,8 @@ func (t *Tree) Plan(req Request) (*Plan, error) {
 		}
 		for name, baseline := range state.Files {
 			_, removedTarget := targetOutputs[name]
-			if !contains(managedPaths, name) && name != claudeRulePath && !removedTarget {
+			// 外した release の生成物は、所有していた記録から削除する。
+			if !contains(managedPaths, name) && name != claudeRulePath && !removedTarget && !contains(releasePaths, name) {
 				// キーは任意の文字列にできるので、載せない。
 				return nil, fmt.Errorf("unknown managed path in previous state")
 			}

@@ -207,7 +207,7 @@ func componentWorkflow(m Manifest, project string) string {
 	}
 	// The template lists the codexcli delivery set; the CI must match the actual ownership.
 	quoted := func(paths []string) string { return "'" + strings.Join(paths, "', '") + "'" }
-	workflow = strings.Replace(workflow, quoted(automationPaths), quoted(automationPathsFor(m)), 1)
+	workflow = strings.Replace(workflow, quoted(automationPaths), quoted(append(automationPathsFor(m), releasePathsFor(m)...)), 1)
 	if m.Components[0].Profile == "go" {
 		return strings.Replace(workflow, "# cspell:words pathlib", "# cspell:words gofmt pathlib", 1)
 	}
