@@ -45,7 +45,13 @@ case "$1 $2" in
     git ls-remote origin "refs/tags/$7" | cut -f 1 >"${STUB_STATE}/sha-$((200 + n))"
     echo "${n}" >"${STUB_STATE}/dispatched"
     [ -n "${STUB_DISPATCH_NO_URL:-}" ] || echo "https://github.com/${GH_REPO}/actions/runs/$((200 + n))"
-    [ "${STUB_DISPATCH_CONCLUSION:-success}" != success ] || echo "$7 false false" >"${STUB_STATE}/release-$7" ;;
+    # STUB_DISPATCH_PARTIAL は、Release を作った後で失敗する run を表す。配布物（dist-<tag>）は成功した run だけが作る。
+    if [ -n "${STUB_DISPATCH_PARTIAL:-}" ]; then
+      echo "$7 false false" >"${STUB_STATE}/release-$7"
+    elif [ "${STUB_DISPATCH_CONCLUSION:-success}" = success ]; then
+      echo "$7 false false" >"${STUB_STATE}/release-$7"
+      : >"${STUB_STATE}/dist-$7"
+    fi ;;
   "release view")
     if [ -f "${STUB_STATE}/release-$3" ]; then cat "${STUB_STATE}/release-$3"; else echo "release not found" >&2; exit 1; fi ;;
   "release create") echo "$3 false false" >"${STUB_STATE}/release-$3" ;;
@@ -77,7 +83,7 @@ commit_version 0.0.2
 run_release() {
   env PATH="${root}/bin:${PATH}" LC_ALL="${utf8_locale}" LANG="${utf8_locale}" GH_REPO="${TEST_GH_REPO:-owner/repo}" \
     RELEASE_TEST_REMOTE_URL="${root}/origin.git" RELEASE_TEST_REMOTE_REPO=owner/repo \
-    STUB_STATE="${root}" RELEASE_VERSION_CMD="${TEST_VERSION_CMD-git show \"\$1:VERSION\"}" RELEASE_VERIFY_CMD='echo "verified $1"' \
+    STUB_STATE="${root}" RELEASE_VERSION_CMD="${TEST_VERSION_CMD-git show \"\$1:VERSION\"}" RELEASE_VERIFY_CMD="${TEST_VERIFY_CMD:-echo \"verified \$1\"}" \
     RELEASE_PUBLISH_CMD="${TEST_PUBLISH_CMD:-}" \
     "${test_bash}" "${script}" "$@" 2>&1
 }
@@ -237,6 +243,30 @@ git_quiet commit --allow-empty -m "main にないコミット"
 git_quiet push origin "HEAD:refs/tags/v0.0.20"
 git switch -q main
 TEST_VERSION_CMD="" expect "main に含まれない tag からの再開" 1 "origin/main に含まれない" -- v0.0.20
+
+# Release を作った後で公開の手順が失敗した版は、再開で公開後の確認が失敗する間、公開をもう一度呼ぶ。
+# shellcheck disable=SC2016
+dist_verify='test -f "${STUB_STATE}/dist-$1" && echo "verified $1"'
+dispatches() { wc -l <"${root}/dispatch-log" | tr -d ' '; }
+TEST_VERSION_CMD="" TEST_PUBLISH_CMD="${dispatch_cmd}" TEST_VERIFY_CMD="${dist_verify}" STUB_DISPATCH_PARTIAL=1 STUB_DISPATCH_CONCLUSION=failure \
+  expect "Release を作った後で失敗した run" 1 "success ではない: failure" -- v0.0.21
+[ -f "${root}/release-v0.0.21" ] || { echo "FAIL: 途中で失敗する run の Release がない"; failures=$((failures + 1)); }
+before="$(dispatches)"
+TEST_VERSION_CMD="" TEST_PUBLISH_CMD="${dispatch_cmd}" TEST_VERIFY_CMD="${dist_verify}" \
+  expect "途中失敗の dry-run" 0 "失敗すれば公開（RELEASE_PUBLISH_CMD）をもう一度呼ぶ" -- v0.0.21 --dry-run
+TEST_VERSION_CMD="" TEST_PUBLISH_CMD="${dispatch_cmd}" TEST_VERIFY_CMD="${dist_verify}" \
+  expect "途中失敗からの再開で公開をもう一度呼ぶ" 0 "verified v0.0.21" -- v0.0.21
+[ "$(dispatches)" -eq $((before + 1)) ] || { echo "FAIL: 再開で release ワークフローを 1 回起動していない"; failures=$((failures + 1)); }
+[ "$(remote_tag v0.0.21)" = "$(git rev-parse HEAD)	refs/tags/v0.0.21" ] || { echo "FAIL: 再開で tag が変わった"; failures=$((failures + 1)); }
+TEST_VERSION_CMD="" TEST_PUBLISH_CMD="${dispatch_cmd}" TEST_VERIFY_CMD="${dist_verify}" \
+  expect "確認が通る公開済みからの再実行" 0 "verified v0.0.21" -- v0.0.21
+[ "$(dispatches)" -eq $((before + 1)) ] || { echo "FAIL: 確認が通る公開済みで release ワークフローを起動した"; failures=$((failures + 1)); }
+
+# 公開後の確認の失敗は、再実行の案内を出して止まる。既定の公開は作成済みの Release をやり直さない。
+git_quiet commit --allow-empty -m "公開後の確認の失敗"
+git_quiet push origin HEAD:main
+TEST_VERSION_CMD="" TEST_VERIFY_CMD="${dist_verify}" expect "公開後の確認の失敗の案内" 1 "同じ版で再実行する（mise run release -- v0.0.22）" -- v0.0.22
+TEST_VERSION_CMD="" TEST_VERIFY_CMD="${dist_verify}" expect "既定の公開で確認が失敗する再開" 1 "GitHub で直してから再実行する" -- v0.0.22
 
 # release-verify-go.sh は、Go の場所を決める処理も期限の中で行う。
 mkdir -p "${root}/gobin" "${root}/gomod"
