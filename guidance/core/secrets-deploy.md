@@ -1,0 +1,141 @@
+# 秘密の値とデプロイの流れを決まった名前と置き場所で扱う
+
+<!-- cspell:words tqer kazokubi quilna -->
+
+プロダクトの秘密の値（API トークン、OAuth の client secret、webhook の URL など）と、
+それを使うデプロイの流れを、決まった名前と置き場所で扱う。
+新しいプロダクトを立てるとき、既存のプロダクトの秘密の値を足す・入れ替えるとき、
+デプロイのワークフローを書くときに適用する。
+
+## 秘密の値を出さない
+
+- 秘密の値をログ、会話、コマンドの引数、ファイル、PR、issue、通知に出さない。
+  エージェントは vault・項目・Secret の名前と構成だけを扱い、値を読み出して表示しない。
+- 値を渡すときは標準入力か、子プロセスの環境変数を使う。引数はプロセスの一覧から見える。
+- 値を Terraform の変数やリソースに通さない。state に残る。
+
+## 1Password の vault
+
+| vault | 置くもの |
+| --- | --- |
+| `shared-secrets` | 複数のプロダクトで共通の認証情報（Discord の管理用ボットなど）の正本 |
+| `<product>-secrets` | そのプロダクトで使う値。共通の値が要るときも、ここに写したものを使う |
+
+プロダクトで共通の値が要るときは、人がその値を `shared-secrets` から `<product>-secrets` へ写す。
+エージェントは値を写さない。
+どのプロダクトがどの共通の値の写しを持つかは、`tqer39/secrets-ops` の一覧に名前だけで残す。
+Private vault はサービスアカウントに権限を付けられないので、プロダクトの値の置き場所にしない。
+例外は、次のサービスアカウントのトークンの控えだけとする。
+
+## サービスアカウント
+
+- プロダクトごとに 1 つ作り、名前は `<product>` とする。
+- 権限は `<product>-secrets` の `read_items` だけ。`shared-secrets` は読ませず、`write_items` なども付けない。
+- 期限は 365 日（`--expires-in 365d`）とする。期限が来る前に作り直す。作り直しも人の承認 1 回で行う。
+- 作成後に vault の権限は足せない。`<product>-secrets` の vault を先に作り、そのあとでサービスアカウントを作る。
+  権限を変えるときも作り直す。
+- サービスアカウントは別のサービスアカウントを作れない。作成は人が手元で 1 回承認して行う。
+
+## トークンの置き場所
+
+1Password を読めるトークン（`OP_SERVICE_ACCOUNT_TOKEN`）は、次の 3 か所にだけ置く。
+
+| 置き場所 | 名前 |
+| --- | --- |
+| private の `tqer39/secrets-ops` の GitHub Secrets | プロダクトごとの environment に置く |
+| 手元のキーチェーン | サービス `<product>-op`、アカウント `service-account` |
+| トークンの控え | Private vault の項目 `<product>-op-service-account` |
+
+プロダクトのリポジトリ（roadmap など）の GitHub Secrets には置かない。
+手元で使うときは、キーチェーンからトークンを読み、`op` の子プロセスにだけ
+`OP_SERVICE_ACCOUNT_TOKEN` で渡す。シェルの環境変数に置いたままにしない。
+
+## 実行物の置き場所
+
+| 作業 | 置き場所 |
+| --- | --- |
+| 1Password と手元の準備（vault、サービスアカウント、キーチェーン、secrets-ops の environment） | private の専用リポジトリ `tqer39/secrets-ops` の mise タスク |
+| 1Password からプロダクトへの Sync のワークフロー | `tqer39/secrets-ops` |
+| GitHub の設定（リポジトリ、ruleset、environment、variables） | terraform-github |
+| Discord のチャンネルと webhook | `tqer39/secrets-ops` の mise タスク、または人の操作 |
+| Cloudflare のリソース | 各プロダクトの `infra/` |
+
+Discord のチャンネルと webhook は、各プロダクトの `infra/` では作らない。
+管理用ボットのトークンは `shared-secrets` にあり、プロダクトのサービスアカウントは読めないため。
+作ったあとは、webhook の URL だけを `<product>-secrets` に入れる。
+
+dev-standards はこの決まりだけを配り、上の実行物を持たない。
+権限の強い処理を、公開リポジトリや自律保守の生成物に載せない。
+
+## デプロイで使う値
+
+- Sync のワークフローは、プロダクトのサービスアカウントで `<product>-secrets` を読み、次の 2 つの配布先に入れる。
+  プロダクトのリポジトリに入るのは、Sync が入れた値（Cloudflare のトークンなど）だけとする。
+
+  | 配布先 | 入れる値の例 | 入れない値 |
+  | --- | --- | --- |
+  | CI 用（プロダクトのリポジトリの GitHub Secrets） | Cloudflare のデプロイ用トークン | Worker の実行時の値 |
+  | Worker の実行時用（Worker の secret） | OAuth の client secret、Cookie の署名の鍵 | Cloudflare のデプロイ用トークン |
+
+- 配布先ごとに入れてよいキーを、secrets-ops の一覧で名前だけで決める。
+  Sync は一覧にないキーを入れない。1 つのキーを両方の配布先に入れない。
+- 値は secrets-ops の Sync で入れる。手で GitHub Secrets や Worker の secret に貼らない。
+  1Password の値を変えたら Sync を流す。
+- Sync が GitHub Secrets や Worker の secret を書く資格情報は、プロダクトのサービスアカウントが届かない場所に分ける。
+  - secrets-ops の側にだけ置き、どの `<product>-secrets` にも、どのサービスアカウントが読める vault にも置かない。
+    控えは Private vault に置く。
+  - 権限は、書き込みに使う API が受け付ける最小のものを配布先ごとに使う。
+
+    | 配布先 | 資格情報の権限 | 絞り方 |
+    | --- | --- | --- |
+    | CI 用（GitHub Secrets） | GitHub App の Repository permission「Secrets: write」（Metadata: read は自動で付く） | App は対象のリポジトリだけにインストールし、実行のたびにトークンを対象の 1 リポジトリに絞る |
+    | Worker の実行時用（Worker の secret） | Cloudflare の Worker の secret の更新 API が受け付ける権限のうち、Individual Workers Editor | 対象の Worker だけに付ける。Workers Scripts Write など、アカウントのすべての Worker に及ぶ権限は使わない |
+
+  - 上の権限では Secret 名までは絞れない。Secret 名ごとの制限は、Sync の許可リスト（secrets-ops の一覧）で行う。
+- Cloudflare のデプロイ用 API トークンはプロダクトごとに分け、`<product>-secrets` に置く。
+  権限はそのプロダクトのデプロイに要るものに絞り、トークンを作る権限（API Tokens Write）を持つトークンは使わない。
+  ただし同じアカウントの Worker や D1 は、トークンを分けても守りきれない。これは受け入れたうえで分ける。
+- Sync の結果は、Discord の Sync 専用のチャンネルへ通知する。通知には値も `op://` などの参照も載せない。
+- プロダクトの通知の webhook の URL は `<product>-secrets` に置く。
+
+## 共通の値を入れ替える
+
+`shared-secrets` の正本だけを更新しても、`<product>-secrets` に写した値は変わらない。
+共通の値は次の順で入れ替える。
+
+1. 新しい値を作り、`shared-secrets` の正本を更新する。
+2. secrets-ops の一覧で写しを持つプロダクトを確かめ、そのすべての `<product>-secrets` の写しを更新する。
+3. 各プロダクトの Sync を流し、成功したことを確かめる。
+4. すべてのプロダクトで確かめたあとで、古い値を失効させる。
+
+## 既存のプロダクトの移行
+
+リポジトリに 1Password のトークンを置き、デプロイで 1Password から直接読んでいる既存のプロダクト（kazokubi、quilna）は、
+secrets-ops の Sync が動いてから、この決まりに移す。
+それまでは今の形のままでよい。移行は各プロダクトの担当が行う。
+
+## 人が残る手順
+
+次の手順はエージェントが自分で行わず、必要になった時点でオーナーに頼む。
+頼むときは、手順と、終わったあとに置く vault・項目の名前を伝え、値そのものは受け取らない。
+
+プロダクトごと:
+
+- GitHub OAuth App の作成と、client secret などの値の `<product>-secrets` への登録
+- サービスアカウントの作成と、期限前の作り直しの承認
+- 共通の値を `shared-secrets` から `<product>-secrets` へ写すことと、入れ替えのときの写しの更新
+- Cloudflare のプロダクト用デプロイトークンの発行
+- terraform-github などの PR のマージ
+
+最初の 1 回だけ:
+
+- Cloudflare のアカウントの作成
+- Discord の管理用ボットの作成
+- `shared-secrets` の作成と共通の値の登録
+- Discord の Sync 専用のチャンネルの作成
+- ドメインの購入
+
+## 検証の範囲
+
+このルールはエージェントと人の手順であり、1Password、GitHub、Cloudflare の状態を検査しない。
+`check` と `verify` は遵守を判定せず、`review_required` と報告する。
