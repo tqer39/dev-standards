@@ -34,9 +34,13 @@ run_until_deadline() {
   (sleep "${left}"; : >"${out}.timeout"; kill -TERM -- "-${pid}"; sleep 5; kill -KILL -- "-${pid}") >/dev/null 2>&1 &
   watcher=$!
   wait "${pid}" || status=$?
+  if [ -e "${out}.timeout" ]; then
+    # 親が TERM で先に終わっても、TERM を無視した子孫が残らないようにする。
+    kill -KILL -- "-${pid}" 2>/dev/null || true
+    status=124
+  fi
   kill "${watcher}" 2>/dev/null || true
   wait "${watcher}" 2>/dev/null || true
-  [ ! -e "${out}.timeout" ] || status=124
   cat "${out}"
   rm -f "${out}" "${out}.timeout"
   return "${status}"

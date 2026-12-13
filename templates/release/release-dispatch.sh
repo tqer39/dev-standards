@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # 既存の release ワークフローを workflow_dispatch で起動して公開する。release.sh の RELEASE_PUBLISH_CMD から呼ぶ。
 # ワークフローは push 済みの tag の上で起動し、起動した run が確かめたコミットで動いて成功したことを確かめる。
-# run は gh workflow run が返す URL で特定する。URL が返らない古い gh では、起動の前後の差分が
-# 1 つに決まるときだけ使い、並行して起動された run と取り違えないようにする。
+# run は gh workflow run が返す URL で特定する。一覧から探すと、同じコミットで並行して起動された
+# run と取り違えうるので、URL が返らない古い gh では止める。
 # Release ができたことは、呼び出し元の release.sh が確かめる。
 #
 # 使い方: bash release-dispatch.sh <tag> <コミット> <ワークフローのファイル名> [-f|-F|--field|--raw-field <key=value>...]
@@ -42,41 +42,16 @@ info() {
   echo "release: $*"
 }
 
-# 確かめたコミットで動いた workflow_dispatch の run の ID を出力する。
-dispatch_runs() {
-  run_until_deadline gh run list --repo "${GH_REPO}" --workflow "${workflow}" --event workflow_dispatch --commit "${commit}" \
-    --limit 50 --json databaseId --jq '.[].databaseId'
-}
-
 deadline_start "${timeout}"
-before="$(dispatch_runs)" || fail "${workflow} の run を ${timeout} 秒以内に取得できない"
-# ID の並びを空白区切りにそろえ、前後に空白を付けて照合しやすくする。
-# shellcheck disable=SC2086
-before=" $(printf '%s ' ${before})"
 # Bash 3.2 は set -u の下で空の配列を展開できないので、${inputs[@]+...} で渡す。
 dispatched="$(run_until_deadline gh workflow run "${workflow}" --repo "${GH_REPO}" --ref "${tag}" ${inputs[@]+"${inputs[@]}"} 2>&1)" ||
   fail "${workflow} を起動できない"
 info "${workflow} を ${tag} で起動した"
 
 run_id="$(echo "${dispatched}" | sed -n 's#^.*/actions/runs/\([0-9][0-9]*\).*$#\1#p' | head -n 1)"
-# URL が返らないときは、起動の前からあった run を除いた新しい run が 1 つだけ現れるのを待つ。
-while [ -z "${run_id}" ]; do
-  ids="$(dispatch_runs)" || fail "${workflow} の run を ${timeout} 秒以内に取得できない"
-  found=""
-  for id in ${ids}; do
-    case "${before}" in
-      *" ${id} "*) ;;
-      *) found="${found} ${id}" ;;
-    esac
-  done
-  case "${found}" in
-    "") ;;
-    " "*" "*) fail "${workflow} の新しい run が複数ある（${found# }）。どれを起動したか決められない。GitHub で確かめる" ;;
-    *) run_id="${found# }"; break ;;
-  esac
-  [ "$(deadline_remaining)" -gt 0 ] || fail "起動した ${workflow} の run が ${timeout} 秒以内に見つからない"
-  sleep_until_deadline 5
-done
+[ -n "${run_id}" ] ||
+  fail "gh workflow run が run の URL を返さない。gh を更新し、起動した run を GitHub で確かめてから再実行する"
+info "${workflow}: run ${run_id}"
 
 head_sha="$(run_until_deadline gh run view "${run_id}" --repo "${GH_REPO}" --json headSha --jq .headSha)" ||
   fail "${workflow}（run ${run_id}）を ${timeout} 秒以内に取得できない"

@@ -30,14 +30,7 @@ case "$1 $2" in
 esac
 case "$1 $2" in
   "auth status") exit 0 ;;
-  "run list")
-    case " $* " in
-      # 起動した release ワークフローの run は 201 から順に番号を振る。
-      *" workflow_dispatch "*)
-        n="$(cat "${STUB_STATE}/dispatched" 2>/dev/null || echo 0)"
-        while [ "${n}" -gt 0 ]; do echo $((200 + n)); n=$((n - 1)); done ;;
-      *) echo "100 ${STUB_CI_STATUS:-completed}" ;;
-    esac ;;
+  "run list") echo "100 ${STUB_CI_STATUS:-completed}" ;;
   "run view")
     case "$3 $7" in
       "2"*" headSha") echo "${STUB_DISPATCH_SHA:-$(cat "${STUB_STATE}/sha-$3")}" ;;
@@ -45,15 +38,11 @@ case "$1 $2" in
       *) echo "${STUB_CI_CONCLUSION:-success}" ;;
     esac ;;
   "workflow run")
-    # 引数は workflow run <file> --repo <repo> --ref <tag> ...。成功するワークフローは Release を作る。
-    # STUB_DISPATCH_RACE は、同じコミットで別の run が並行して起動されたことを表す。
+    # 引数は workflow run <file> --repo <repo> --ref <tag> ...。起動した run は 201 から順に番号を振り、
+    # 成功するワークフローは Release を作る。
     echo "GH_REPO=${GH_REPO} $*" >>"${STUB_STATE}/dispatch-log"
     n=$(($(cat "${STUB_STATE}/dispatched" 2>/dev/null || echo 0) + 1))
     git ls-remote origin "refs/tags/$7" | cut -f 1 >"${STUB_STATE}/sha-$((200 + n))"
-    if [ -n "${STUB_DISPATCH_RACE:-}" ]; then
-      cp "${STUB_STATE}/sha-$((200 + n))" "${STUB_STATE}/sha-$((201 + n))"
-      n=$((n + 1))
-    fi
     echo "${n}" >"${STUB_STATE}/dispatched"
     [ -n "${STUB_DISPATCH_NO_URL:-}" ] || echo "https://github.com/${GH_REPO}/actions/runs/$((200 + n))"
     [ "${STUB_DISPATCH_CONCLUSION:-success}" != success ] || echo "$7 false false" >"${STUB_STATE}/release-$7" ;;
@@ -221,11 +210,11 @@ commit_version 0.0.9
 # shellcheck disable=SC2016
 TEST_PUBLISH_CMD='bash "'"${release_dir}"'/release-dispatch.sh" "$1" "$3" release.yml --ref main' \
   expect "release ワークフローの起動先を変える引数" 1 "入力の指定" -- v0.0.9
-TEST_PUBLISH_CMD="${dispatch_cmd}" STUB_DISPATCH_NO_URL=1 STUB_DISPATCH_RACE=1 STUB_DISPATCH_CONCLUSION=failure \
-  expect "URL がなく並行した run がある" 1 "新しい run が複数ある" -- v0.0.9
+TEST_PUBLISH_CMD="${dispatch_cmd}" STUB_DISPATCH_NO_URL=1 STUB_DISPATCH_CONCLUSION=failure \
+  expect "run の URL が返らない" 1 "URL を返さない" -- v0.0.9
 TEST_PUBLISH_CMD="${dispatch_cmd}" STUB_DISPATCH_SHA=0000000 STUB_DISPATCH_CONCLUSION=failure \
   expect "別のコミットで動いた run" 1 "確かめたコミット" -- v0.0.9
-TEST_PUBLISH_CMD="${dispatch_cmd}" STUB_DISPATCH_NO_URL=1 expect "URL がなく新しい run が 1 つ" 0 "verified v0.0.9" -- v0.0.9
+TEST_PUBLISH_CMD="${dispatch_cmd}" expect "URL の run による公開" 0 "verified v0.0.9" -- v0.0.9
 
 # 版の埋め込みがないリポジトリは、版の一致を確かめずに公開する（VERSION は 0.0.9 のまま）。
 git_quiet commit --allow-empty -m "版の埋め込みなし"
@@ -265,12 +254,12 @@ else
 fi
 expect_within "上限で孫のプロセスを止める" 3 "${started}"
 
-# TERM を無視するコマンドも KILL で止め、上限を超えたことを 124 で返す。
+# TERM を無視する子孫も KILL で止め、上限を超えたことを 124 で返す。親は TERM で先に終わる。
 started=$(date +%s)
 # shellcheck disable=SC2016
-"${test_bash}" -c '. "$1"; deadline_start 1; run_until_deadline sh -c "trap \"\" TERM; sleep 3"' release \
-  "${release_dir}/release-lib.sh" >/dev/null 2>&1 && status=0 || status=$?
-if [ "${status}" -ne 124 ]; then
+out="$("${test_bash}" -c '. "$1"; deadline_start 1; run_until_deadline sh -c "(trap \"\" TERM; sleep 38; :) & wait"' release \
+  "${release_dir}/release-lib.sh" 2>&1)" && status=0 || status=$?
+if [ "${status}" -ne 124 ] || pgrep -f "sleep 38" >/dev/null; then
   echo "FAIL: TERM を無視するコマンドの上限（終了コード ${status}）"
   failures=$((failures + 1))
 else
