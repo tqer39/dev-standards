@@ -40,7 +40,12 @@
 
 - プロダクトごとに 1 つ作り、名前は `<product>` とする。
 - 権限は `<product>-secrets` の `read_items` だけ。`shared-secrets` は読ませず、`write_items` なども付けない。
-- 期限は 365 日（`--expires-in 365d`）とする。期限が来る前に作り直す。作り直しも人の承認 1 回で行う。
+- 期限は付けない（`--expires-in` を渡さない）。1Password CLI の `--expires-in` は 90 日未満しか受け付けないため。
+- 期限が無い代わりに、トークンが漏れたときは作り直して古いものを消し、サービスアカウントが不要になったときは作り直さずに消す。
+  - 漏れたときは、新しいものを待たずに古いサービスアカウントを先に消す。そのあとで作り直し、
+    新しいトークンを「トークンの置き場所」の 3 か所に置く。置き終わるまで Sync は止まる。
+  - 漏れていない作り直し（権限を変えるときなど）は、新しいトークンを 3 か所すべてに置いてから古いものを消す。
+  - 作り直しと削除も人の承認 1 回で行う。
 - 作成後に vault の権限は足せない。`<product>-secrets` の vault を先に作り、そのあとでサービスアカウントを作る。
   権限を変えるときも作り直す。
 - サービスアカウントは別のサービスアカウントを作れない。作成は人が手元で 1 回承認して行う。
@@ -71,6 +76,11 @@
 
 Custom Domain は各プロダクトの `infra/` の Terraform だけが持つ。
 デプロイ（wrangler）の設定に routes や Custom Domain を書かず、二重に管理しない。
+
+Custom Domain は、Worker の最初のデプロイのあとでないと付けられない（Cloudflare の code 100124 で失敗する）。
+そのため `infra/` の最初の Terraform apply は Custom Domain なしで行い、Worker・D1・KV などだけを作る。
+Worker の最初のデプロイを終えて本番の版と binding を確かめてから、Custom Domain を足して apply し直す。
+ドメインを足す plan には、Custom Domain の作成だけが出ることを確かめる。
 
 Discord のチャンネルと webhook は、各プロダクトの `infra/` では作らない。
 管理用ボットのトークンは `shared-secrets` にあり、プロダクトのサービスアカウントは読めないため。
@@ -155,7 +165,7 @@ secrets-ops の Sync が動いてから、この決まりに移す。
 プロダクトごと:
 
 - ログイン用の GitHub App の作成の画面での承認（manifest のクリック）
-- サービスアカウントの作成と、期限前の作り直しの承認
+- サービスアカウントの作成、漏れたときの作り直し、不要になったときの削除の承認
 - 共通の値を `shared-secrets` から `<product>-secrets` へ写すことと、入れ替えのときの写しの更新
 - Terraform の plan を見て apply を承認する
 - terraform-github などの PR のマージ

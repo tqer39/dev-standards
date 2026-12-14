@@ -124,7 +124,8 @@ medium と low の 30 日を超える待機期間にも適用し、消化の期�
 
 秘密の値とデプロイの流れを決まった名前と置き場所で扱う[共通ルール](guidance/core/secrets-deploy.md)を配布します。
 1Password の共通の値は `shared-secrets`、プロダクトで使う値は `<product>-secrets` の vault に置きます。
-サービスアカウントはプロダクトごとに `<product>` とし、`<product>-secrets` の `read_items` だけを付け、期限は 365 日にします。
+サービスアカウントはプロダクトごとに `<product>` とし、`<product>-secrets` の `read_items` だけを付け、期限は付けません（1Password CLI の `--expires-in` が 90 日未満しか受け付けないため）。
+漏れたときは古いサービスアカウントを先に消してから作り直し、不要になったときは消します。
 1Password を読めるトークンは private の `tqer39/secrets-ops` と手元にだけ置き、プロダクトのリポジトリには置きません。
 デプロイで使う値は secrets-ops の Sync のワークフローで入れ、手で貼りません。
 配布先は CI 用（GitHub Secrets）と Worker の実行時用（Worker の secret）に分け、配布先ごとに入れてよいキーを決めます。
