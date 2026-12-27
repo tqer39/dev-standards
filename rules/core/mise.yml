@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "CORE-MISE",
-  "revision": 4,
+  "revision": 5,
   "status": "active",
   "title": "タスクの入口を mise に集約する",
   "rationale": "共通の開発手順を固定した実行系と成果物から再現し、宣言した版と実際に選択された子の実行系、ポリシーバンドルと CLI 実装、補助キャッシュと検査結果を区別する。",

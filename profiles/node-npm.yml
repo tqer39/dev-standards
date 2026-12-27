@@ -3,5 +3,5 @@
   "id": "node-npm",
   "rules": [],
   "platforms": ["macos", "linux"],
-  "tools": {"node": "24.21.0"}
+  "tools": {"node": "26.15.1"}
 }

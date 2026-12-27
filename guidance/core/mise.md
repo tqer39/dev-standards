@@ -50,3 +50,11 @@ mise の固定値や別の環境での成功を根拠にして、成功扱いに
 キャッシュ不一致の警告は検査失敗と扱わない。フォールバックで検査範囲や結果が変わる、
 処理を完了できない、または所要時間の上限を超える場合は失敗として扱う。必要な
 ネイティブキャッシュは、固定した実行系と同じ ABI を使う後段の検証環境で再生成する。
+
+## Node.js の版
+
+Node.js は 26 系の 26.15.1 以上に固定する。
+26.15.1 より前の 26 系は、`JSON.parse` の脆弱性
+[CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability)（Critical）があるので使わない。
+Node.js 26 には corepack が同梱されない。pnpm などは mise で版を固定して入れ、`corepack enable` に頼らない。
+`check` は Node.js の版がこの決まりに合うかを判定しない。
