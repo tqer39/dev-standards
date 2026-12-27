@@ -11,6 +11,7 @@ GitHub Action や CLI のように、利用先が tag や Release の版を固�
 1. 変更は PR を作らず `main` に直接コミットする。
 2. push の前に、手元の変更（`origin/main..HEAD`）を敵対的レビュー（Codex など）に通す。
    止める指摘がなくなってから push する。
+   検査の設定や除外の変更（[CORE-ACTIONS-SECURITY](actions-security.md) の一覧）も、code owner のレビューの代わりにここで確認する。
 3. push の後に、`main` の CI（`release.ciWorkflow` の `release.ciJob`）が通ることを確かめる。
    通らなければ直すコミットを足し、2 からやり直す。
 4. 公開は `mise run release -- vX.Y.Z` で行う。先に `--dry-run` で確かめる。
