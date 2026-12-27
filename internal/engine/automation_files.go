@@ -367,10 +367,10 @@ depends = ["standards:cache-install"]
 
 const versionLagWorkflowPath = ".github/workflows/dev-standards-version-lag.yml"
 
-// Kept out of the main workflow: maintenance waits on that workflow's runs by SHA
-// and path, so a scheduled lag failure there would itself block the rollout.
+// Kept out of the main workflow: a scheduled lag failure there would mix with the
+// required checks that the update pull request itself has to pass.
 // Tags are read from the public source with git alone, so no token is needed.
-// The grace period covers the gap between tagging and the host's next rollout.
+// The grace period covers the gap between publishing and merging the update pull requests.
 const versionLagWorkflow = `# cspell:words pathlib fullmatch splitlines
 name: Dev Standards Version Lag
 on:
@@ -434,7 +434,7 @@ jobs:
               for v in unapplied)
           age_days = (time.time() - oldest_timestamp) / 86400
           if age_days >= grace_days:
-              fail(f'dev-standards {applied_text} is applied, but the oldest eligible unapplied commit ({oldest}, {policy}) is {age_days:.1f} days old. Check dev-standards maintain and the update policy on the maintenance host.')
+              fail(f'dev-standards {applied_text} is applied, but the oldest eligible unapplied commit ({oldest}, {policy}) is {age_days:.1f} days old. Open a pull request that applies the latest version with plan --upgrade; see docs/fleet-rollout.md in tqer39/dev-standards.')
           print(f'the oldest eligible unapplied commit ({oldest}, {policy}) is {age_days:.1f} days old, within the {grace_days}-day grace period')
           PYTHON
 `

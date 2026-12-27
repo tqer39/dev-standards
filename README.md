@@ -199,7 +199,10 @@ Windows の実行ファイル名は `dev-standards.exe`、他の OS では `dev-
    push で CI（`ci.yml`）が走ります。`main` の CI（`workflow-result`）が通ることを確かめ、通らなければ直すコミットを足します。
 2. 公開する区切りで、`assets.go` の `Version` を次の版に上げたコミットを `main` に push します。
 3. `mise run release -- vX.Y.Z` で tag と GitHub Release を作ります。CI の成功は `release` が確かめます。
-4. 利用先はその版（`.standards/lock.json` の版、`go run ...@vX.Y.Z`）に固定し、利用先ごとの PR で更新します。
+   公開を確かめたら、`release` が dev-standards 番（Orca のボット）を起こします。
+4. 起きた dev-standards 番が、利用先ごとの PR でその版（`.standards/lock.json` の版、`go run ...@vX.Y.Z`）に更新します。
+   起こせなかったときと、更新が漏れたり止まったりしたときは、毎日の点検が番を起こします。
+   仕組みと設定は [利用先への展開](docs/fleet-rollout.md) を参照してください。
 
 Renovate による依存更新の PR は、従来どおり CI の成功を確認してマージします。
 
@@ -524,7 +527,8 @@ ci:
 `update.allowMajor=false` では適用中と同じ major の新しい版だけを対象にし、`true` では major 更新も含めます。
 バックポートで版番号順とコミット日時順が逆転しても、最古のコミット日時を基準にします。
 secret は不要で、PR は作成しません。
-タグ付けも定期保守が行うので、保守全体の停止はこの検知では分かりません。
+`adopt` で導入した利用先（`ai.targets` が空）には生成しません。その版は `dev-standards fleet-status` が確かめます。
+遅れが見つかったときの更新の流れは [利用先への展開](docs/fleet-rollout.md) を参照してください。
 詳細は [自律保守](docs/autonomous-maintenance.md#更新の遅れの検知) を参照してください。
 
 自律保守の利用先には、Dependabot アラートの期限超過を毎日確認する

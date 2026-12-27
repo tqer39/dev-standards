@@ -9,10 +9,15 @@ import (
 
 	bundle "github.com/tqer39/dev-standards"
 	"github.com/tqer39/dev-standards/internal/engine"
+	"github.com/tqer39/dev-standards/internal/fleet"
 )
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 func run(args []string, out, errOut io.Writer) int {
+	// 「全部よい」を専用の終了コードで返すので、共通のエラー変換を通さない。
+	if len(args) > 0 && args[0] == "fleet-status" {
+		return fleet.Run(args[1:], out, errOut)
+	}
 	err := execute(args, out, errOut)
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -24,7 +29,7 @@ func run(args []string, out, errOut io.Writer) int {
 }
 func execute(args []string, out, errOut io.Writer) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
-		fmt.Fprintln(out, "dev-standards inspect|adopt|plan|apply|check|verify|audit|onboard|sync|host-init|maintain|prepare|finish|hook|feedback|session-verify|format-check|catalog|version\n\n対象は Git リポジトリのルート。各コマンドの --help で引数を確認できます。")
+		fmt.Fprintln(out, "dev-standards inspect|adopt|plan|apply|check|verify|audit|onboard|sync|host-init|maintain|prepare|finish|hook|feedback|session-verify|format-check|catalog|fleet-status|version\n\n対象は Git リポジトリのルート。各コマンドの --help で引数を確認できます。")
 		return nil
 	}
 	if args[0] == "version" || args[0] == "--version" {

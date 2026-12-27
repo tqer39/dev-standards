@@ -1,0 +1,36 @@
+# Mac や Orca が止まり、毎日の点検（docs/fleet-rollout.md）が動かないときの控え。
+# 失敗すると GitHub の通知がオーナーに届く。Private の利用先は見えない。
+name: Fleet Watch
+on:
+  schedule:
+    - cron: '23 1 * * 1'
+  workflow_dispatch:
+    inputs:
+      assume-latest:
+        description: 最新版をこの版（X.Y.Z）とみなす。わざと失敗させる試験用
+        type: string
+        default: ''
+permissions:
+  contents: read
+jobs:
+  fleet-watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: mise run build
+      - name: Check public consumers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSUME_LATEST: ${{ inputs.assume-latest }}
+        run: |
+          code=0
+          bin/dev-standards fleet-status --watch --assume-latest "$ASSUME_LATEST" || code=$?
+          # 全部よいときだけ 10 を返す。それ以外は、点検の失敗も含めて失敗にする。
+          if [ "$code" -ne 10 ]; then
+            echo "::error::公開から 7 日以上たっても更新されていない利用先があるか、点検に失敗しました。docs/fleet-rollout.md を参照してください。"
+            exit 1
+          fi

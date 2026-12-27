@@ -105,9 +105,11 @@ env.RELEASE_VERIFY_CMD = 'bash templates/release/release-verify-go.sh "$1" cmd/d
 run = '''
 args=("${usage_version?}")
 if [ "${usage_dry_run:-false}" = true ]; then args+=(--dry-run); fi
-bash templates/release/release.sh "${args[@]}"
+bash templates/release/release.sh "${args[@]}" || exit $?
+# 公開のたびに dev-standards 番を起こし、利用先の更新を始める。起こせなくても公開は成功とする。
+if [ "${usage_dry_run:-false}" != true ]; then bash scripts/notify-rollout.sh "${usage_version?}"; fi
 '''
 
 [tasks."release:test"]
 # GitHub に触れず、gh のスタブとローカルの bare リポジトリで release.sh を確かめる。macOS では /bin/bash 3.2 で実行する。
-run = "bash scripts/release-test.sh"
+run = ["bash scripts/release-test.sh", "bash scripts/fleet-test.sh"]
