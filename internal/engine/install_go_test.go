@@ -19,7 +19,7 @@ func TestInstallGoCheckAfterUpgrade(t *testing.T) {
 			{"新しい版", `tools = { go = "1.27.10" }`, false},
 			{"固定しない版", `tools = { go = "latest" }`, true},
 			{"配列", `tools = { go = ["1.27.5"] }`, true},
-			{"上書きなし", `tools = { node = "26.13.1" }`, false},
+			{"上書きなし", `tools = { node = "26.15.1" }`, false},
 		} {
 			t.Run(location+"/"+tc.name, func(t *testing.T) {
 				tree, req := projectFixture(t)
