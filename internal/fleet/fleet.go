@@ -35,6 +35,7 @@ const (
 	lagStaleAfter = 8 * day
 	watchGrace    = 7 * day
 	parallel      = 6
+	perPage       = 100
 )
 
 const (
@@ -180,19 +181,24 @@ type release struct {
 }
 
 func releases(ctx context.Context, gh GH) ([]release, error) {
-	var raw []struct {
-		Tag        string    `json:"tag_name"`
-		Draft      bool      `json:"draft"`
-		Prerelease bool      `json:"prerelease"`
-		Published  time.Time `json:"published_at"`
-	}
-	if err := get(ctx, gh, &raw, "repos/"+bundle.Repository+"/releases?per_page=100"); err != nil {
-		return nil, err
-	}
 	var all []release
-	for _, r := range raw {
-		if v, ok := parseVersion(strings.TrimPrefix(r.Tag, "v")); ok && !r.Draft && !r.Prerelease {
-			all = append(all, release{v, r.Published})
+	for page := 1; ; page++ {
+		var raw []struct {
+			Tag        string    `json:"tag_name"`
+			Draft      bool      `json:"draft"`
+			Prerelease bool      `json:"prerelease"`
+			Published  time.Time `json:"published_at"`
+		}
+		if err := get(ctx, gh, &raw, fmt.Sprintf("repos/%s/releases?per_page=%d&page=%d", bundle.Repository, perPage, page)); err != nil {
+			return nil, err
+		}
+		for _, r := range raw {
+			if v, ok := parseVersion(strings.TrimPrefix(r.Tag, "v")); ok && !r.Draft && !r.Prerelease {
+				all = append(all, release{v, r.Published})
+			}
+		}
+		if len(raw) < perPage {
+			break
 		}
 	}
 	if len(all) == 0 {
@@ -208,7 +214,6 @@ type object struct {
 
 type repository struct {
 	Name      string  `json:"name"`
-	Private   bool    `json:"isPrivate"`
 	Standards *object `json:"standards"`
 	Lock      *object `json:"lock"`
 	Manifest  *object `json:"manifest"`
@@ -219,11 +224,51 @@ const repositoriesQuery = `query($owner:String!,$privacy:RepositoryPrivacy,$afte
   viewer{login}
   user(login:$owner){repositories(first:50,after:$after,ownerAffiliations:OWNER,isArchived:false,privacy:$privacy){
     totalCount pageInfo{hasNextPage endCursor}
-    nodes{name isPrivate
+    nodes{name
       standards:object(expression:"HEAD:.standards"){__typename}
       lock:object(expression:"HEAD:.standards/lock.json"){... on Blob{text}}
       manifest:object(expression:"HEAD:.standards/repository.yml"){... on Blob{text}}
       lag:object(expression:"HEAD:.github/workflows/dev-standards-version-lag.yml"){__typename}}}}}`
+
+// requireFullAccess は、所有者の全リポジトリを読める認証であることを確かめる。
+// 対象を選べる認証では、見えない Private の利用先が件数にも現れず、黙って消える。
+func requireFullAccess(ctx context.Context, gh GH) error {
+	b, err := gh(ctx, "api", "--hostname", "github.com", "--include", "user")
+	if err != nil {
+		return err
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		name, value, _ := strings.Cut(strings.TrimSpace(line), ":")
+		if !strings.EqualFold(name, "X-Oauth-Scopes") {
+			continue
+		}
+		for _, scope := range strings.Split(value, ",") {
+			if strings.TrimSpace(scope) == "repo" {
+				return nil
+			}
+		}
+	}
+	return errors.New("gh の認証に repo スコープを確かめられないので、Private の利用先を読み切れたと言えません")
+}
+
+// pageInfo は、欠けた応答を「続きなし」と読み違えないように、値の有無も持つ。
+type pageInfo struct {
+	HasNextPage *bool
+	EndCursor   string
+}
+
+func (p *pageInfo) next(after string) (string, bool, error) {
+	if p == nil || p.HasNextPage == nil {
+		return "", false, errors.New("一覧の続きの有無を読めません")
+	}
+	if !*p.HasNextPage {
+		return "", false, nil
+	}
+	if p.EndCursor == "" || p.EndCursor == after {
+		return "", false, errors.New("一覧の続きを読めません")
+	}
+	return p.EndCursor, true, nil
+}
 
 // repositories は台帳を使わず、毎回すべてのリポジトリを読む。
 func repositories(ctx context.Context, gh GH, o options) ([]repository, error) {
@@ -243,11 +288,8 @@ func repositories(ctx context.Context, gh GH, o options) ([]repository, error) {
 				User   *struct {
 					Repositories struct {
 						TotalCount int
-						PageInfo   struct {
-							HasNextPage bool
-							EndCursor   string
-						}
-						Nodes []*repository
+						PageInfo   *pageInfo
+						Nodes      []*repository
 					}
 				}
 			}
@@ -270,16 +312,17 @@ func repositories(ctx context.Context, gh GH, o options) ([]repository, error) {
 			}
 			all = append(all, *r)
 		}
-		if !found.PageInfo.HasNextPage {
+		next, more, err := found.PageInfo.next(after)
+		if err != nil {
+			return nil, err
+		}
+		if !more {
 			if len(all) != found.TotalCount {
 				return nil, fmt.Errorf("リポジトリ %d 件のうち %d 件しか読めませんでした", found.TotalCount, len(all))
 			}
 			return all, nil
 		}
-		if found.PageInfo.EndCursor == "" || found.PageInfo.EndCursor == after {
-			return nil, errors.New("リポジトリの一覧の続きを読めません")
-		}
-		after = found.PageInfo.EndCursor
+		after = next
 	}
 }
 
@@ -296,21 +339,21 @@ func inspect(ctx context.Context, gh GH, o options, now time.Time) (*report, err
 		}
 		latest = v
 	}
+	if !o.watch {
+		if err := requireFullAccess(ctx, gh); err != nil {
+			return nil, err
+		}
+	}
 	repos, err := repositories(ctx, gh, o)
 	if err != nil {
 		return nil, err
 	}
 	r := &report{latest: latest.String(), assumed: o.assume != "", scanned: len(repos)}
-	private := false
 	var targets []repository
 	for _, repo := range repos {
-		private = private || repo.Private
 		if repo.Standards != nil {
 			targets = append(targets, repo)
 		}
-	}
-	if !o.watch && !private {
-		return nil, errors.New("Private リポジトリが 1 つも見えません。gh の権限を確かめてください")
 	}
 	if len(targets) == 0 {
 		return nil, errors.New("利用先が 1 つも見つかりません")
@@ -374,28 +417,42 @@ func examine(ctx context.Context, gh GH, o options, now time.Time, latest versio
 		AI struct {
 			Targets []string `yaml:"targets"`
 		} `yaml:"ai"`
+		Update struct {
+			AllowMajor bool `yaml:"allowMajor"`
+		} `yaml:"update"`
 	}
 	if err := yaml.Unmarshal([]byte(repo.Manifest.Text), &manifest); err != nil || strings.TrimSpace(repo.Manifest.Text) == "" {
 		add("unreadable", ".standards/repository.yml を解析できません")
 		return c
 	}
 	c.adoptOnly = len(manifest.AI.Targets) == 0
+	// Version Lag と同じく、許可していない major の版は更新先にしない。試験用の版は常に更新先にする。
+	target, since := applied, time.Time{}
+	if o.assume != "" {
+		target = latest
+	}
+	for _, p := range published {
+		if o.assume != "" || !applied.less(p.version) || (!manifest.Update.AllowMajor && p.version[0] != applied[0]) {
+			continue
+		}
+		if target.less(p.version) {
+			target = p.version
+		}
+		if since.IsZero() || p.published.Before(since) {
+			since = p.published
+		}
+	}
+	if target.less(latest) {
+		c.notes = append(c.notes, fmt.Sprintf("最新 %s への major 更新は update.allowMajor で許可されていない", latest))
+	}
 	switch {
 	case latest.less(applied):
 		add("unknown-version", "最新 %s より新しい版が適用されています", latest)
-	case applied.less(latest):
-		since := time.Time{}
-		for _, p := range published {
-			if applied.less(p.version) {
-				if since.IsZero() || p.published.Before(since) {
-					since = p.published
-				}
-			}
-		}
+	case applied.less(target):
 		if o.watch && o.assume == "" && now.Sub(since) < watchGrace {
 			c.notes = append(c.notes, "遅れは 7 日未満")
 		} else {
-			add("behind", "%s → %s に更新が必要", applied, latest)
+			add("behind", "%s → %s に更新が必要", applied, target)
 		}
 	}
 	if o.watch {
@@ -433,6 +490,9 @@ func examineSchedule(ctx context.Context, gh GH, now time.Time, workflow, kind, 
 	if err := get(ctx, gh, &scheduled, workflow+"/runs?event=schedule&per_page=1"); err != nil {
 		return false, err
 	}
+	if scheduled.Runs == nil {
+		return false, errors.New("定期実行の一覧がありません")
+	}
 	last := w.Created
 	if len(scheduled.Runs) > 0 {
 		last = scheduled.Runs[0].Created
@@ -463,6 +523,9 @@ func examineLag(ctx context.Context, gh GH, o options, now time.Time, applied ve
 	if err := get(ctx, gh, &finished, workflow+"/runs?status=completed&per_page=1"); err != nil {
 		return err
 	}
+	if finished.Runs == nil {
+		return errors.New("実行結果の一覧がありません")
+	}
 	if len(finished.Runs) == 0 || finished.Runs[0].Conclusion == "success" {
 		return nil
 	}
@@ -486,14 +549,23 @@ func examineLag(ctx context.Context, gh GH, o options, now time.Time, applied ve
 
 const pullsQuery = `query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){
   pullRequests(states:OPEN,first:50,after:$after){pageInfo{hasNextPage endCursor}
-    nodes{url createdAt headRefName files(first:100){nodes{path}}
+    nodes{number url createdAt headRefName files(first:100){pageInfo{hasNextPage endCursor} nodes{path}}
       commits(last:1){nodes{commit{oid statusCheckRollup{state}}}}}}}}`
 
+const filesQuery = `query($owner:String!,$name:String!,$number:Int!,$after:String){repository(owner:$owner,name:$name){
+  pullRequest(number:$number){files(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{path}}}}}`
+
+type files struct {
+	PageInfo *pageInfo
+	Nodes    []struct{ Path string }
+}
+
 type pull struct {
+	Number    int
 	URL       string
 	CreatedAt time.Time
 	Head      string `json:"headRefName"`
-	Files     *struct{ Nodes []struct{ Path string } }
+	Files     *files
 	Commits   struct {
 		Nodes []struct {
 			Commit struct {
@@ -514,7 +586,7 @@ func (p pull) touches(path string) bool {
 }
 
 func (p pull) failed() bool {
-	if len(p.Commits.Nodes) == 0 || p.Commits.Nodes[0].Commit.Rollup == nil {
+	if p.Commits.Nodes[0].Commit.Rollup == nil {
 		return false
 	}
 	state := p.Commits.Nodes[0].Commit.Rollup.State
@@ -532,11 +604,8 @@ func examinePulls(ctx context.Context, gh GH, o options, now time.Time, name str
 			Data struct {
 				Repository *struct {
 					PullRequests struct {
-						PageInfo struct {
-							HasNextPage bool
-							EndCursor   string
-						}
-						Nodes []*pull
+						PageInfo *pageInfo
+						Nodes    []*pull
 					}
 				}
 			}
@@ -549,21 +618,56 @@ func examinePulls(ctx context.Context, gh GH, o options, now time.Time, name str
 			return errors.New("PR の一覧を読み切れませんでした")
 		}
 		pulls := page.Data.Repository.PullRequests
+		if pulls.Nodes == nil {
+			return errors.New("PR の一覧がありません")
+		}
 		for _, p := range pulls.Nodes {
-			if p == nil || p.Files == nil {
-				return errors.New("変更ファイルを読めない PR があります")
+			if p == nil || p.Head == "" || p.Files == nil || len(p.Commits.Nodes) == 0 {
+				return errors.New("内容を読めない PR があります")
+			}
+			if err := readFiles(ctx, gh, o.owner, name, p); err != nil {
+				return err
 			}
 			if err := examinePull(ctx, gh, o, now, name, *p, add); err != nil {
 				return err
 			}
 		}
-		if !pulls.PageInfo.HasNextPage {
-			return nil
+		next, more, err := pulls.PageInfo.next(after)
+		if err != nil || !more {
+			return err
 		}
-		if pulls.PageInfo.EndCursor == "" || pulls.PageInfo.EndCursor == after {
-			return errors.New("PR の一覧の続きを読めません")
+		after = next
+	}
+}
+
+// readFiles は、100 件を超える変更ファイルの続きを読み足す。
+func readFiles(ctx context.Context, gh GH, owner, name string, p *pull) error {
+	current, after := p.Files, ""
+	for {
+		if current.Nodes == nil {
+			return errors.New("PR の変更ファイルの一覧がありません")
 		}
-		after = pulls.PageInfo.EndCursor
+		next, more, err := current.PageInfo.next(after)
+		if err != nil || !more {
+			return err
+		}
+		after = next
+		var page struct {
+			Data struct {
+				Repository *struct {
+					PullRequest *struct{ Files *files }
+				}
+			}
+			Errors []json.RawMessage
+		}
+		if err := get(ctx, gh, &page, "graphql", "-f", "query="+filesQuery, "-f", "owner="+owner, "-f", "name="+name, "-F", fmt.Sprintf("number=%d", p.Number), "-f", "after="+after); err != nil {
+			return err
+		}
+		if len(page.Errors) > 0 || page.Data.Repository == nil || page.Data.Repository.PullRequest == nil || page.Data.Repository.PullRequest.Files == nil {
+			return errors.New("PR の変更ファイルを読み切れませんでした")
+		}
+		current = page.Data.Repository.PullRequest.Files
+		p.Files.Nodes = append(p.Files.Nodes, current.Nodes...)
 	}
 }
 
@@ -609,7 +713,7 @@ func canonicalCheckFailed(ctx context.Context, gh GH, owner, name, sha string) (
 	if err := get(ctx, gh, &checks, base+"/commits/"+sha+"/check-runs?filter=latest&per_page=100"); err != nil {
 		return false, err
 	}
-	if checks.Total > len(checks.Runs) {
+	if checks.Runs == nil || checks.Total > len(checks.Runs) {
 		return false, errors.New("チェックの一覧を読み切れませんでした")
 	}
 	for _, c := range checks.Runs {
@@ -622,6 +726,9 @@ func canonicalCheckFailed(ctx context.Context, gh GH, owner, name, sha string) (
 		}
 		if err := get(ctx, gh, &job, fmt.Sprintf("%s/actions/jobs/%d", base, c.ID)); err != nil {
 			return false, err
+		}
+		if job.Steps == nil {
+			return false, errors.New("失敗したジョブの手順を読めません")
 		}
 		for _, s := range job.Steps {
 			if s.Name == canonicalStep && s.Conclusion == "failure" {

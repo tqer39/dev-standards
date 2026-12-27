@@ -35,6 +35,7 @@ type fakeRepo struct {
 type fake struct {
 	mu       sync.Mutex
 	viewer   string
+	scopes   string
 	releases string
 	repos    map[string]*fakeRepo
 	total    int
@@ -47,6 +48,7 @@ type fake struct {
 func healthy() *fake {
 	return &fake{
 		viewer:   "tqer39",
+		scopes:   "gist, repo, workflow",
 		releases: `[{"tag_name":"v0.4.10","published_at":"` + ago(3*day) + `"},{"tag_name":"v0.4.9","published_at":"` + ago(20*day) + `"}]`,
 		repos: map[string]*fakeRepo{
 			"auto":  {lock: "0.4.10", manifest: automated},
@@ -76,6 +78,8 @@ func (f *fake) call(_ context.Context, args ...string) ([]byte, error) {
 		}
 	}
 	switch {
+	case strings.Contains(joined, "--include user"):
+		return []byte("HTTP/2.0 200 OK\r\nX-Oauth-Scopes: " + f.scopes + "\r\n\r\n{}"), nil
 	case strings.Contains(joined, "/releases?"):
 		return []byte(f.releases), nil
 	case strings.Contains(joined, "viewer{login}"):
@@ -95,7 +99,7 @@ func (f *fake) call(_ context.Context, args ...string) ([]byte, error) {
 					lag = `{}`
 				}
 			}
-			nodes = append(nodes, fmt.Sprintf(`{"name":%q,"isPrivate":%t,"standards":%s,"lock":%s,"manifest":%s,"lag":%s}`, name, r.private, standards, lock, manifest, lag))
+			nodes = append(nodes, fmt.Sprintf(`{"name":%q,"standards":%s,"lock":%s,"manifest":%s,"lag":%s}`, name, standards, lock, manifest, lag))
 		}
 		return fmt.Appendf(nil, `{"data":{"viewer":{"login":%q},"user":{"repositories":{"totalCount":%d,"pageInfo":{"hasNextPage":false},"nodes":[%s]}}}}`, f.viewer, len(nodes)+f.total, strings.Join(nodes, ",")), nil
 	case strings.Contains(joined, "pullRequests("):
@@ -127,7 +131,7 @@ func pullJSON(head, state string, age time.Duration, files ...string) string {
 	if state != "" {
 		rollup = fmt.Sprintf(`{"state":%q}`, state)
 	}
-	return fmt.Sprintf(`{"url":"https://example.test/pull/1","createdAt":%q,"headRefName":%q,"files":{"nodes":[%s]},"commits":{"nodes":[{"commit":{"oid":"abc","statusCheckRollup":%s}}]}}`, ago(age), head, strings.Join(paths, ","), rollup)
+	return fmt.Sprintf(`{"url":"https://example.test/pull/1","createdAt":%q,"headRefName":%q,"files":{"pageInfo":{"hasNextPage":false},"nodes":[%s]},"commits":{"nodes":[{"commit":{"oid":"abc","statusCheckRollup":%s}}]}}`, ago(age), head, strings.Join(paths, ","), rollup)
 }
 
 func status(t *testing.T, f *fake, args ...string) (int, string) {
@@ -195,6 +199,18 @@ func TestProblems(t *testing.T) {
 		"更新 PR が新しい": {func(f *fake) {
 			f.repos["auto"].pulls = []string{pullJSON("chore/up", "PENDING", 23*time.Hour, lockPath)}
 		}, ""},
+		"検査の結果の一覧がない": {func(f *fake) { f.override["/runs?status=completed"] = `{}` }, "unreadable"},
+		"定期実行の一覧がない": {func(f *fake) {
+			f.override["auto/actions/workflows/"+lagWorkflow+"/runs?event=schedule"] = `{"workflow_runs":null}`
+		}, "unreadable"},
+		"PR の一覧がない": {func(f *fake) { f.override["name=auto"] = `{"data":{"repository":{}}}` }, "unreadable"},
+		"許可していない major": {func(f *fake) {
+			f.releases = strings.Replace(f.releases, "[", `[{"tag_name":"v1.0.0","published_at":"`+ago(30*day)+`"},`, 1)
+		}, ""},
+		"許可した major": {func(f *fake) {
+			f.releases = strings.Replace(f.releases, "[", `[{"tag_name":"v1.0.0","published_at":"`+ago(30*day)+`"},`, 1)
+			f.repos["adopt"].manifest += "update:\n  allowMajor: true\n"
+		}, "behind"},
 		"関係のない PR": {func(f *fake) { f.repos["auto"].pulls = []string{pullJSON("feat/x", "FAILURE", 90*day, "main.go")} }, ""},
 		"正本だけの Renovate PR": {func(f *fake) {
 			f.repos["adopt"].pulls = []string{pullJSON("renovate/node", "FAILURE", time.Hour, canonicalPath)}
@@ -233,13 +249,17 @@ func TestInspectionFailureIsNeverHealthy(t *testing.T) {
 		change func(*fake)
 		args   []string
 	}{
-		"版を読めない":              {change: func(f *fake) { f.fail = "/releases?" }},
-		"公開版がない":              {change: func(f *fake) { f.releases = `[{"tag_name":"v9.9.9","draft":true}]` }},
-		"一覧を読めない":             {change: func(f *fake) { f.fail = "viewer{login}" }},
-		"一覧が一部だけ":             {change: func(f *fake) { f.total = 1 }},
-		"一覧にエラーがある":           {change: func(f *fake) { f.override["viewer{login}"] = `{"data":{"user":null},"errors":[{}]}` }},
-		"別のアカウント":             {change: func(f *fake) { f.viewer = "someone" }},
-		"Private が見えない":       {change: func(f *fake) { delete(f.repos, "adopt") }},
+		"版を読めない":       {change: func(f *fake) { f.fail = "/releases?" }},
+		"公開版がない":       {change: func(f *fake) { f.releases = `[{"tag_name":"v9.9.9","draft":true}]` }},
+		"一覧を読めない":      {change: func(f *fake) { f.fail = "viewer{login}" }},
+		"一覧が一部だけ":      {change: func(f *fake) { f.total = 1 }},
+		"一覧にエラーがある":    {change: func(f *fake) { f.override["viewer{login}"] = `{"data":{"user":null},"errors":[{}]}` }},
+		"別のアカウント":      {change: func(f *fake) { f.viewer = "someone" }},
+		"repo スコープがない": {change: func(f *fake) { f.scopes = "public_repo, gist" }},
+		"スコープを確かめられない": {change: func(f *fake) { f.override["--include user"] = "HTTP/2.0 200 OK\r\n\r\n{}" }},
+		"続きの有無がない": {change: func(f *fake) {
+			f.override["viewer{login}"] = `{"data":{"viewer":{"login":"tqer39"},"user":{"repositories":{"nodes":[]}}}}`
+		}},
 		"利用先がない":              {change: func(f *fake) { f.repos = map[string]*fakeRepo{"p": {private: true, unadopted: true}} }},
 		"応答が JSON でない":        {change: func(f *fake) { f.releases = "<html>" }},
 		"--assume-latest が不正": {args: []string{"--assume-latest", "v1"}},
@@ -307,6 +327,33 @@ func TestReadsEveryPage(t *testing.T) {
 	var out bytes.Buffer
 	if code := run(nil, &out, &out, gh, now); code != ExitProblems || !strings.Contains(out.String(), "update-pr-failed") {
 		t.Fatalf("2 ページ目の PR を見落としました: %d\n%s", code, out.String())
+	}
+}
+
+func TestReadsEveryFileOfPullRequest(t *testing.T) {
+	f := healthy()
+	first := strings.Replace(pullJSON("chore/up", "FAILURE", time.Hour, "a.go"), `"hasNextPage":false`, `"hasNextPage":true,"endCursor":"f1"`, 1)
+	f.repos["auto"].pulls = []string{first}
+	f.override["pullRequest(number"] = `{"data":{"repository":{"pullRequest":{"files":{"pageInfo":{"hasNextPage":false},"nodes":[{"path":"` + lockPath + `"}]}}}}}`
+	if code, out := status(t, f); code != ExitProblems || !strings.Contains(out, "update-pr-failed") {
+		t.Fatalf("101 件目以降のファイルを見落としました: %d\n%s", code, out)
+	}
+	f.override["pullRequest(number"] = `{"data":{"repository":{"pullRequest":{}}}}`
+	if code, out := status(t, f); code != ExitProblems || !strings.Contains(out, "unreadable") {
+		t.Fatalf("読み切れない変更ファイルを正常にしました: %d\n%s", code, out)
+	}
+}
+
+func TestReadsEveryRelease(t *testing.T) {
+	f := healthy()
+	var many []string
+	for i := range perPage {
+		many = append(many, fmt.Sprintf(`{"tag_name":"v0.3.%d","published_at":%q}`, i, ago(day)))
+	}
+	f.override["/releases?per_page=100&page=1"] = "[" + strings.Join(many, ",") + "]"
+	f.repos["auto"].lock = "0.4.9"
+	if code, out := status(t, f); code != ExitProblems || !strings.Contains(out, "0.4.9 → 0.4.10") {
+		t.Fatalf("2 ページ目の Release を見落としました: %d\n%s", code, out)
 	}
 }
 

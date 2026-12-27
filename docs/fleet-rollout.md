@@ -27,12 +27,13 @@ mise run build
 bin/dev-standards fleet-status
 ```
 
-読み取りだけを行う。`gh` のログインを使い、台帳は使わない。
+読み取りだけを行う。`gh` のログイン（所有者本人、`repo` スコープ）を使い、台帳は使わない。
+全リポジトリを読めると確かめられない認証では、点検の失敗として扱う。
 archived 以外の全リポジトリから `.standards/` を持つものを毎回探すので、新しい利用先の登録は要らない。
 
 | 種類 | 意味 | 対応 |
 | --- | --- | --- |
-| `behind` | 適用版が最新の Release より古い | 更新 PR を作る |
+| `behind` | 適用版が、更新できる最新の Release より古い | 更新 PR を作る |
 | `update-pr-failed` | 更新 PR の CI が失敗している | 原因を直す |
 | `update-pr-stalled` | 更新 PR が 24 時間以上開いたまま | レビューとマージを進める |
 | `renovate-canonical` | 正本だけを上げた Renovate PR が落ちている | 同じブランチで `plan` と `apply` を行う。ロックに入る版（Node など）は `plan --upgrade` を使う |
@@ -42,6 +43,7 @@ archived 以外の全リポジトリから `.standards/` を持つものを毎�
 | `unknown-version` | 公開されていない版が適用されている | 適用版を確かめる |
 | `unreadable` | 版、検査、PR のどれかを読めない | 認証と対象のファイルを確かめる |
 
+`update.allowMajor` が `false` の利用先では、別の major の版を更新先にせず、注記だけを出す。
 更新 PR は `.standards/lock.json` を変える Renovate 以外の PR、
 Renovate の正本 PR は `.standards/mise.project.toml` を変える `renovate/` ブランチの PR として見分ける。
 

@@ -434,7 +434,7 @@ jobs:
               for v in unapplied)
           age_days = (time.time() - oldest_timestamp) / 86400
           if age_days >= grace_days:
-              fail(f'dev-standards {applied_text} is applied, but the oldest eligible unapplied commit ({oldest}, {policy}) is {age_days:.1f} days old. Open a pull request that applies the latest version with plan --upgrade; see docs/fleet-rollout.md in tqer39/dev-standards.')
+              fail(f'dev-standards {applied_text} is applied, but the oldest eligible unapplied commit ({oldest}, {policy}) is {age_days:.1f} days old. Open a pull request that applies the latest version with plan --upgrade; see docs/fleet-rollout.md in dev-standards.')
           print(f'the oldest eligible unapplied commit ({oldest}, {policy}) is {age_days:.1f} days old, within the {grace_days}-day grace period')
           PYTHON
 `
