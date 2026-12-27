@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os/exec"
 	"regexp"
 	"sort"
@@ -231,7 +232,8 @@ type object struct {
 }
 
 type repository struct {
-	Name      string           `json:"name"`
+	Name      string `json:"name"`
+	Branch    *struct{ Name string }
 	Standards nullable[object] `json:"standards"`
 	Lock      *object          `json:"lock"`
 	Manifest  *object          `json:"manifest"`
@@ -242,7 +244,7 @@ const repositoriesQuery = `query($owner:String!,$privacy:RepositoryPrivacy,$afte
   viewer{login}
   user(login:$owner){repositories(first:50,after:$after,ownerAffiliations:OWNER,isArchived:false,privacy:$privacy){
     totalCount pageInfo{hasNextPage endCursor}
-    nodes{name
+    nodes{name branch:defaultBranchRef{name}
       standards:object(expression:"HEAD:.standards"){__typename}
       lock:object(expression:"HEAD:.standards/lock.json"){... on Blob{text}}
       manifest:object(expression:"HEAD:.standards/repository.yml"){... on Blob{text}}
@@ -421,8 +423,8 @@ func examine(ctx context.Context, gh GH, o options, now time.Time, latest versio
 	add := func(kind, format string, args ...any) {
 		c.problems = append(c.problems, problem{kind, fmt.Sprintf(format, args...)})
 	}
-	if repo.Lock == nil || repo.Manifest == nil {
-		add("unreadable", ".standards はありますが、lock.json か repository.yml を読めません")
+	if repo.Branch == nil || repo.Branch.Name == "" || repo.Lock == nil || repo.Manifest == nil {
+		add("unreadable", ".standards はありますが、既定ブランチ、lock.json、repository.yml のどれかを読めません")
 		return c
 	}
 	applied, err := lockVersion(repo.Lock.Text)
@@ -485,7 +487,7 @@ func examine(ctx context.Context, gh GH, o options, now time.Time, latest versio
 		c.notes = append(c.notes, "Version Lag の検査なし（adopt 導入。版はこの点検だけが見る）")
 	} else if repo.Lag == nil {
 		add("lag-missing", "生成されるはずの %s がありません", lagWorkflow)
-	} else if err := examineLag(ctx, gh, o, now, applied, repo.Name, add); err != nil {
+	} else if err := examineLag(ctx, gh, o, now, applied, repo.Name, repo.Branch.Name, add); err != nil {
 		add("unreadable", "Version Lag の状態を読めません: %v", err)
 	}
 	if err := examinePulls(ctx, gh, o, now, repo.Name, add); err != nil {
@@ -535,15 +537,16 @@ type runs struct {
 	} `json:"workflow_runs"`
 }
 
-func examineLag(ctx context.Context, gh GH, o options, now time.Time, applied version, name string, add addProblem) error {
+func examineLag(ctx context.Context, gh GH, o options, now time.Time, applied version, name, branch string, add addProblem) error {
 	base := "repos/" + o.owner + "/" + name
 	workflow := base + "/actions/workflows/" + lagWorkflow
 	active, err := examineSchedule(ctx, gh, now, workflow, "lag", "Version Lag", add)
 	if err != nil || !active {
 		return err
 	}
+	// 別のブランチで手動実行した結果は、既定ブランチの状態を表さない。
 	var finished runs
-	if err := get(ctx, gh, &finished, workflow+"/runs?status=completed&per_page=1"); err != nil {
+	if err := get(ctx, gh, &finished, workflow+"/runs?status=completed&per_page=1&branch="+url.QueryEscape(branch)); err != nil {
 		return err
 	}
 	if finished.Runs == nil {
@@ -727,9 +730,10 @@ func examinePull(ctx context.Context, gh GH, o options, now time.Time, name stri
 func canonicalCheckFailed(ctx context.Context, gh GH, owner, name, sha string) (bool, error) {
 	base := "repos/" + owner + "/" + name
 	var checks struct {
-		Total int `json:"total_count"`
+		Total *int `json:"total_count"`
 		Runs  []struct {
 			ID         int64
+			Status     string
 			Conclusion string
 			App        struct{ Slug string }
 		} `json:"check_runs"`
@@ -737,10 +741,13 @@ func canonicalCheckFailed(ctx context.Context, gh GH, owner, name, sha string) (
 	if err := get(ctx, gh, &checks, base+"/commits/"+sha+"/check-runs?filter=latest&per_page=100"); err != nil {
 		return false, err
 	}
-	if checks.Runs == nil || checks.Total > len(checks.Runs) {
+	if checks.Runs == nil || checks.Total == nil || *checks.Total != len(checks.Runs) {
 		return false, errors.New("チェックの一覧を読み切れませんでした")
 	}
 	for _, c := range checks.Runs {
+		if c.ID == 0 || c.App.Slug == "" || c.Status == "" || (c.Status == "completed" && c.Conclusion == "") {
+			return false, errors.New("内容を読めないチェックがあります")
+		}
 		if c.App.Slug != "github-actions" || c.Conclusion != "failure" {
 			continue
 		}

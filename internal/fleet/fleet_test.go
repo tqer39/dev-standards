@@ -103,7 +103,7 @@ func (f *fake) call(_ context.Context, args ...string) ([]byte, error) {
 				nodes = append(nodes, fmt.Sprintf(`{"name":%q}`, name))
 				continue
 			}
-			nodes = append(nodes, fmt.Sprintf(`{"name":%q,"standards":%s,"lock":%s,"manifest":%s,"lag":%s}`, name, standards, lock, manifest, lag))
+			nodes = append(nodes, fmt.Sprintf(`{"name":%q,"branch":{"name":"release/main"},"standards":%s,"lock":%s,"manifest":%s,"lag":%s}`, name, standards, lock, manifest, lag))
 		}
 		return fmt.Appendf(nil, `{"data":{"viewer":{"login":%q},"user":{"repositories":{"totalCount":%d,"pageInfo":{"hasNextPage":false},"nodes":[%s]}}}}`, f.viewer, len(nodes)+f.total, strings.Join(nodes, ",")), nil
 	case strings.Contains(joined, "pullRequests("):
@@ -114,7 +114,7 @@ func (f *fake) call(_ context.Context, args ...string) ([]byte, error) {
 		}
 	case strings.Contains(joined, "/runs?event=schedule"):
 		return []byte(`{"workflow_runs":[{"conclusion":"success","created_at":"` + ago(2*day) + `"}]}`), nil
-	case strings.Contains(joined, "/runs?status=completed"):
+	case strings.Contains(joined, "/runs?status=completed") && strings.HasSuffix(joined, "&branch=release%2Fmain"):
 		return []byte(`{"workflow_runs":[{"conclusion":"success","created_at":"` + ago(2*day) + `"}]}`), nil
 	case strings.Contains(joined, "/actions/workflows/"):
 		return []byte(`{"state":"active","created_at":"` + ago(90*day) + `"}`), nil
@@ -163,7 +163,7 @@ func TestProblems(t *testing.T) {
 		return `{"content":"` + base64.StdEncoding.EncodeToString([]byte(`{"version":"`+v+`"}`)) + `"}`
 	}
 	job := func(step string) string { return `{"steps":[{"name":"` + step + `","conclusion":"failure"}]}` }
-	checks := `{"total_count":1,"check_runs":[{"id":7,"conclusion":"failure","app":{"slug":"github-actions"}}]}`
+	checks := `{"total_count":1,"check_runs":[{"id":7,"status":"completed","conclusion":"failure","app":{"slug":"github-actions"}}]}`
 	for name, c := range map[string]struct {
 		change func(*fake)
 		want   string // 空なら問題なし
@@ -231,6 +231,14 @@ func TestProblems(t *testing.T) {
 			f.repos["auto"].pulls = []string{pullJSON("renovate/node", "FAILURE", time.Hour, canonicalPath, statePath)}
 			f.override["/check-runs?"], f.override["/actions/jobs/7"] = checks, job(canonicalStep)
 		}, "renovate-canonical"},
+		"チェックの件数が欠けている": {func(f *fake) {
+			f.repos["auto"].pulls = []string{pullJSON("renovate/node", "FAILURE", time.Hour, canonicalPath, statePath)}
+			f.override["/check-runs?"] = `{"check_runs":[]}`
+		}, "unreadable"},
+		"チェックの内容が欠けている": {func(f *fake) {
+			f.repos["auto"].pulls = []string{pullJSON("renovate/node", "FAILURE", time.Hour, canonicalPath, statePath)}
+			f.override["/check-runs?"] = `{"total_count":1,"check_runs":[{"id":7}]}`
+		}, "unreadable"},
 		"再生成済みで別の理由の失敗": {func(f *fake) {
 			f.repos["auto"].pulls = []string{pullJSON("renovate/node", "FAILURE", time.Hour, canonicalPath, statePath, lockPath)}
 			f.override["/check-runs?"], f.override["/actions/jobs/7"] = checks, job("mise run lint")

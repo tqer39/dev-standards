@@ -40,7 +40,7 @@ archived 以外の全リポジトリから `.standards/` を持つものを毎�
 | `lag-missing`・`lag-disabled`・`lag-stale` | Version Lag の検査がない、無効、8 日以上動いていない | 再生成するか、Actions の画面で有効にする |
 | `lag-failed` | 今の適用版で Version Lag が失敗した | 更新するか、原因を直して手動で再実行する |
 | `watch-disabled`・`watch-stale` | 控えの `fleet-watch.yml` が動いていない | Actions の画面で有効にする |
-| `unknown-version` | 公開されていない版が適用されている | 適用版を確かめる |
+| `unknown-version` | 同じ major の公開済みの最新より新しい版が適用されている | 適用版を確かめる |
 | `unreadable` | 版、検査、PR のどれかを読めない | 認証と対象のファイルを確かめる |
 
 `update.allowMajor` が `false` の利用先では、別の major の版を更新先にせず、注記だけを出す。
