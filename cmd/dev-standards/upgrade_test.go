@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	bundle "github.com/tqer39/dev-standards"
 	"github.com/tqer39/dev-standards/internal/engine"
 	"go.yaml.in/yaml/v3"
 )
@@ -127,6 +128,47 @@ func TestExplicitUpgradePlanKeepsManualAdoptionAndIsIdempotent(t *testing.T) {
 			t.Fatalf("自律保守の設定が追加された: %s", name)
 		}
 	}
+}
+
+// 適用版と CLI の固定版は 1 回の更新で揃える。通常の plan は正本を変えない。
+func TestExplicitUpgradeRaisesPinnedCLI(t *testing.T) {
+	const source = ".standards/mise.project.toml"
+	pin := func(version string) string {
+		return `"go:github.com/tqer39/dev-standards/cmd/dev-standards" = "` + version + `" # 適用版と揃える` + "\n"
+	}
+	f := newUpgradeFixture(t)
+	before := strings.Replace(string(f.read(source)), "[tools]\n", "[tools]\n"+pin("0.4.1"), 1)
+	f.write(source, []byte(before))
+	f.reject("lock does not match this CLI bundle", "plan")
+
+	stale := filepath.Join(t.TempDir(), "stale.json")
+	f.invoke(1, "plan", "--upgrade", "--output", stale)
+	if string(f.read(source)) != before {
+		t.Fatal("計画の作成だけで正本が変化した")
+	}
+	f.write(source, []byte(before+"# 計画後の編集\n"))
+	f.invoke(2, "apply", "--plan", stale)
+	if string(f.read(source)) != before+"# 計画後の編集\n" {
+		t.Fatal("拒否した計画が正本を変更した")
+	}
+	f.write(source, []byte(before))
+
+	path := filepath.Join(t.TempDir(), "upgrade.json")
+	f.invoke(1, "plan", "--upgrade", "--output", path)
+	f.invoke(0, "apply", "--plan", path)
+	want := strings.Replace(before, pin("0.4.1"), pin(bundle.Version), 1)
+	if got := string(f.read(source)); got != want {
+		t.Fatalf("正本の固定版以外が変わった、または上がらない: %s", got)
+	}
+	if !strings.Contains(string(f.read("mise.toml")), pin(bundle.Version)) {
+		t.Fatal("mise.toml の CLI の固定版が上がらない")
+	}
+	f.invoke(0, "check")
+	f.invoke(0, "plan")
+	f.invoke(0, "plan", "--upgrade")
+
+	f.write(source, []byte(strings.Replace(want, pin(bundle.Version), pin("99.0.0"), 1)))
+	f.reject("is newer than this CLI", "plan", "--upgrade")
 }
 
 func TestExplicitUpgradePreservesConflictAndStalePlanProtection(t *testing.T) {

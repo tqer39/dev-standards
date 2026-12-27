@@ -6,6 +6,9 @@
 
 ツールの固定版や共通ルールの採用版を変えるときは、更新先の CLI で
 `dev-standards plan --upgrade` を明示する。通常の `plan` はロックを暗黙に更新しない。
+`plan --upgrade` は、`.standards/mise.project.toml` の `[tools]` に固定した dev-standards の CLI の版も上げる。
+対象は、キー `go:github.com/tqer39/dev-standards/cmd/dev-standards` の値が `x.y.z` のものに限る。
+固定版が実行中の CLI より新しければ止まる。
 保存した変更計画を確認してから適用し、生成物を直接編集しない。
 保守台帳への登録や手動採用から自律保守への切り替えは行わない。
 自律保守を採用済みの場合は、既存の宣言に従って hooks と CI も再生成する。

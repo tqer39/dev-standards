@@ -239,6 +239,16 @@ func (t *Tree) Plan(req Request) (*Plan, error) {
 	editorLocal := p.Inputs[".standards/editorconfig.local"].Content
 	ignoreLocal := p.Inputs[".standards/gitignore.local"].Content
 	miseLocal := p.Inputs[".standards/mise.project.toml"].Content
+	if upgrading {
+		upgraded, err := upgradeCLIPin(miseLocal)
+		if err != nil {
+			return nil, err
+		}
+		if upgraded != miseLocal {
+			miseLocal = upgraded
+			desired[".standards/mise.project.toml"] = file(miseLocal)
+		}
+	}
 	attributesLocal := p.Inputs[".standards/gitattributes.local"].Content
 	importedModes := map[string]uint32{}
 	if initial {

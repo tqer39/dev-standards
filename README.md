@@ -586,6 +586,7 @@ mise run standards:version
 
 ツールの固定版や採用する共通ルールの版を更新するときは、更新先の CLI で
 `dev-standards plan --upgrade --output .standards/plans/upgrade.json` を実行します。
+`.standards/mise.project.toml` の `[tools]` に固定した dev-standards の CLI の版も、更新先の版に上げます。
 変更計画を確認し、同じ更新先の CLI で `apply --plan .standards/plans/upgrade.json` を実行してください。
 保守台帳へは登録せず、手動採用の利用先を自律保守へ切り替えません。
 自律保守を採用済みの場合は、その宣言に従って hooks と CI も再生成します。
