@@ -26,9 +26,9 @@ const (
 )
 
 type fakeRepo struct {
-	private, unadopted, noLag bool
-	lock, manifest            string
-	pulls                     []string
+	private, unadopted, noLag, broken bool
+	lock, manifest                    string
+	pulls                             []string
 }
 
 // fake は全部よい状態の GitHub を表す。各テストは 1 か所だけを崩す。
@@ -98,6 +98,10 @@ func (f *fake) call(_ context.Context, args ...string) ([]byte, error) {
 				if r.manifest == automated && !r.noLag {
 					lag = `{}`
 				}
+			}
+			if r.broken {
+				nodes = append(nodes, fmt.Sprintf(`{"name":%q}`, name))
+				continue
 			}
 			nodes = append(nodes, fmt.Sprintf(`{"name":%q,"standards":%s,"lock":%s,"manifest":%s,"lag":%s}`, name, standards, lock, manifest, lag))
 		}
@@ -207,6 +211,14 @@ func TestProblems(t *testing.T) {
 		"許可していない major": {func(f *fake) {
 			f.releases = strings.Replace(f.releases, "[", `[{"tag_name":"v1.0.0","published_at":"`+ago(30*day)+`"},`, 1)
 		}, ""},
+		"別の major の陰に隠れた未公開の版": {func(f *fake) {
+			f.releases = strings.Replace(f.releases, "[", `[{"tag_name":"v1.0.0","published_at":"`+ago(30*day)+`"},`, 1)
+			f.repos["auto"].lock = "0.4.11"
+		}, "unknown-version"},
+		"CI の状態が欠けた PR": {func(f *fake) {
+			f.repos["auto"].pulls = []string{strings.Replace(pullJSON("chore/up", "", time.Hour, lockPath), `,"statusCheckRollup":null`, "", 1)}
+		}, "unreadable"},
+		"CI のない PR": {func(f *fake) { f.repos["auto"].pulls = []string{pullJSON("chore/up", "", time.Hour, lockPath)} }, ""},
 		"許可した major": {func(f *fake) {
 			f.releases = strings.Replace(f.releases, "[", `[{"tag_name":"v1.0.0","published_at":"`+ago(30*day)+`"},`, 1)
 			f.repos["adopt"].manifest += "update:\n  allowMajor: true\n"
@@ -276,6 +288,23 @@ func TestInspectionFailureIsNeverHealthy(t *testing.T) {
 				t.Fatalf("終了コード %d\n%s", code, out)
 			}
 		})
+	}
+}
+
+func TestPartialResponsesAreNeverHealthy(t *testing.T) {
+	f := healthy()
+	f.repos["other"].broken = true
+	if code, out := status(t, f); code != ExitError {
+		t.Fatalf("standards の欠けたリポジトリを未導入にしました: %d\n%s", code, out)
+	}
+	for name, second := range map[string]string{"null": `null`, "tag_name がない": `[{}]`, "公開日がない": `[{"tag_name":"v0.4.10"}]`} {
+		f := healthy()
+		page := strings.Repeat(`{"tag_name":"v0.4.10","published_at":"`+ago(day)+`"},`, perPage)
+		f.override["/releases?per_page=100&page=1"] = "[" + strings.TrimSuffix(page, ",") + "]"
+		f.releases = second
+		if code, out := status(t, f); code != ExitError {
+			t.Fatalf("%s: 読み切れない Release の一覧を受け入れました: %d\n%s", name, code, out)
+		}
 	}
 }
 

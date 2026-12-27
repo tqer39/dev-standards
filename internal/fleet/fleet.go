@@ -192,7 +192,13 @@ func releases(ctx context.Context, gh GH) ([]release, error) {
 		if err := get(ctx, gh, &raw, fmt.Sprintf("repos/%s/releases?per_page=%d&page=%d", bundle.Repository, perPage, page)); err != nil {
 			return nil, err
 		}
+		if raw == nil {
+			return nil, errors.New("Release の一覧がありません")
+		}
 		for _, r := range raw {
+			if r.Tag == "" || (!r.Draft && r.Published.IsZero()) {
+				return nil, errors.New("内容を読めない Release があります")
+			}
 			if v, ok := parseVersion(strings.TrimPrefix(r.Tag, "v")); ok && !r.Draft && !r.Prerelease {
 				all = append(all, release{v, r.Published})
 			}
@@ -208,16 +214,28 @@ func releases(ctx context.Context, gh GH) ([]release, error) {
 	return all, nil
 }
 
+// nullable は、値が null の項目と、応答に含まれていない項目を区別する。
+// 欠けた項目を null と同じに扱うと、読めなかった利用先が未導入に見えてしまう。
+type nullable[T any] struct {
+	present bool
+	value   *T
+}
+
+func (n *nullable[T]) UnmarshalJSON(b []byte) error {
+	n.present = true
+	return json.Unmarshal(b, &n.value)
+}
+
 type object struct {
 	Text string `json:"text"`
 }
 
 type repository struct {
-	Name      string  `json:"name"`
-	Standards *object `json:"standards"`
-	Lock      *object `json:"lock"`
-	Manifest  *object `json:"manifest"`
-	Lag       *object `json:"lag"`
+	Name      string           `json:"name"`
+	Standards nullable[object] `json:"standards"`
+	Lock      *object          `json:"lock"`
+	Manifest  *object          `json:"manifest"`
+	Lag       *object          `json:"lag"`
 }
 
 const repositoriesQuery = `query($owner:String!,$privacy:RepositoryPrivacy,$after:String){
@@ -307,7 +325,7 @@ func repositories(ctx context.Context, gh GH, o options) ([]repository, error) {
 		}
 		found := page.Data.User.Repositories
 		for _, r := range found.Nodes {
-			if r == nil {
+			if r == nil || r.Name == "" || !r.Standards.present {
 				return nil, errors.New("読めないリポジトリが一覧にあります")
 			}
 			all = append(all, *r)
@@ -351,7 +369,7 @@ func inspect(ctx context.Context, gh GH, o options, now time.Time) (*report, err
 	r := &report{latest: latest.String(), assumed: o.assume != "", scanned: len(repos)}
 	var targets []repository
 	for _, repo := range repos {
-		if repo.Standards != nil {
+		if repo.Standards.value != nil {
 			targets = append(targets, repo)
 		}
 	}
@@ -428,10 +446,15 @@ func examine(ctx context.Context, gh GH, o options, now time.Time, latest versio
 	c.adoptOnly = len(manifest.AI.Targets) == 0
 	// Version Lag と同じく、許可していない major の版は更新先にしない。試験用の版は常に更新先にする。
 	target, since := applied, time.Time{}
+	// 0.4.52 以前は tag だけで Release がないので、同じ major の公開版の上限と比べて未公開の版を見分ける。
+	newest := latest
 	if o.assume != "" {
 		target = latest
 	}
 	for _, p := range published {
+		if o.assume == "" && p.version[0] == applied[0] {
+			newest = p.version
+		}
 		if o.assume != "" || !applied.less(p.version) || (!manifest.Update.AllowMajor && p.version[0] != applied[0]) {
 			continue
 		}
@@ -446,8 +469,8 @@ func examine(ctx context.Context, gh GH, o options, now time.Time, latest versio
 		c.notes = append(c.notes, fmt.Sprintf("最新 %s への major 更新は update.allowMajor で許可されていない", latest))
 	}
 	switch {
-	case latest.less(applied):
-		add("unknown-version", "最新 %s より新しい版が適用されています", latest)
+	case newest.less(applied):
+		add("unknown-version", "公開済みの %s より新しい版が適用されています", newest)
 	case applied.less(target):
 		if o.watch && o.assume == "" && now.Sub(since) < watchGrace {
 			c.notes = append(c.notes, "遅れは 7 日未満")
@@ -570,7 +593,7 @@ type pull struct {
 		Nodes []struct {
 			Commit struct {
 				OID    string
-				Rollup *struct{ State string } `json:"statusCheckRollup"`
+				Rollup nullable[struct{ State string }] `json:"statusCheckRollup"`
 			}
 		}
 	}
@@ -586,10 +609,11 @@ func (p pull) touches(path string) bool {
 }
 
 func (p pull) failed() bool {
-	if p.Commits.Nodes[0].Commit.Rollup == nil {
+	rollup := p.Commits.Nodes[0].Commit.Rollup.value
+	if rollup == nil {
 		return false
 	}
-	state := p.Commits.Nodes[0].Commit.Rollup.State
+	state := rollup.State
 	return state == "FAILURE" || state == "ERROR"
 }
 
@@ -622,7 +646,7 @@ func examinePulls(ctx context.Context, gh GH, o options, now time.Time, name str
 			return errors.New("PR の一覧がありません")
 		}
 		for _, p := range pulls.Nodes {
-			if p == nil || p.Head == "" || p.Files == nil || len(p.Commits.Nodes) == 0 {
+			if p == nil || p.Head == "" || p.Files == nil || len(p.Commits.Nodes) == 0 || !p.Commits.Nodes[0].Commit.Rollup.present {
 				return errors.New("内容を読めない PR があります")
 			}
 			if err := readFiles(ctx, gh, o.owner, name, p); err != nil {
