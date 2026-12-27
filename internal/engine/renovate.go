@@ -52,7 +52,10 @@ func (t *Tree) renovateResult(component string) Result {
 		return r
 	}
 	// manager 固有設定や force などの合成順序は、ローカルのルール一覧だけでは証明できない。
-	for _, value := range cfg {
+	for name, value := range cfg {
+		if name == "vulnerabilityAlerts" && keepsManagedFilesProtected(value) {
+			continue
+		}
 		if _, nested := value.(map[string]any); nested {
 			return r
 		}
@@ -116,6 +119,27 @@ func (t *Tree) renovateResult(component string) Result {
 	}
 	r.Status, r.Evidence = "pass", "local trailing exact-path protection rules present; effective Renovate configuration still requires review"
 	return r
+}
+
+// Renovate は脆弱性の更新で vulnerabilityAlerts の値を packageRules より優先する。
+// 更新の有効化と自動マージを変えないと分かるキーだけなら、末尾の保護ルールの判定に進める。
+func keepsManagedFilesProtected(value any) bool {
+	alerts, ok := value.(map[string]any)
+	if !ok {
+		return false
+	}
+	for key, v := range alerts {
+		switch key {
+		case "enabled", "automerge":
+			if v != false {
+				return false
+			}
+		case "description", "platformAutomerge", "minimumReleaseAge", "schedule", "prCreation":
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 const mainGeneratedWorkflow = ".github/workflows/dev-standards.yml"

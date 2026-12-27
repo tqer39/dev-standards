@@ -62,7 +62,9 @@ Renovate は最初に見つけた設定を使うため、保護ルールだけ�
 dev-standards は利用先の Renovate 設定を自動で書き換えない。
 
 正本の `.standards/mise.project.toml` を更新したら、同じ PR で `dev-standards plan` と `apply` を実行し、
-生成物と状態を揃えてからレビューする。採用版の更新には `plan --upgrade` を使う。
+生成物と状態を揃えてからレビューする。採用版の更新と、ロックに記録されるツールの更新には `plan --upgrade` を使う。
+記録されるのは、`mise-project` では `[tools]` のすべて、ほかのプロファイルでは go とその言語の実行系（`python-uv` は uv も）になる。
+記録されるツールを変えると、通常の `plan` は `lock does not match this CLI bundle` で止まる。
 dev-standards は Renovate 設定を所有せず、書き換えない。
 
 正本の保護ルールは、更新の種類を限定せず `automerge: false` とする。
@@ -74,6 +76,12 @@ dev-standards は Renovate 設定を所有せず、書き換えない。
 64 KiB を超える設定ファイルは `warn` とする。
 glob・正規表現・条件付きルール・manager 固有のオブジェクト設定、例のパス以外のファイル指定などで
 確認できない場合と、必要なルールがない場合も `warn` とする。
+オブジェクト設定のうち `vulnerabilityAlerts` だけは、次の両方を満たせば判定を続ける。
+
+- `enabled` と `automerge` が `false` か未指定である
+- ほかのキーは `description`、`platformAutomerge`、`minimumReleaseAge`、`schedule`、`prCreation` だけにしている
+
+脆弱性の更新ではこの値が `packageRules` より優先されるため、`enabled: true` は保護ルールを打ち消すものとして `warn` にする。
 プリセットの取得・解決や Renovate 全体の設定検証は行わない。プリセットだけで保護する場合も `warn` が残る。
 ルートの両設定ファイルがない場合、`.github/renovate.json(5)`、`.renovaterc`、
 `.renovaterc.json(5)`、`package.json` の Renovate 設定は手動確認の `warn` とする。
