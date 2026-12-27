@@ -1,6 +1,9 @@
 package engine
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -55,5 +58,56 @@ func TestUpgradeCLIPinChangesOnlyThePinnedVersion(t *testing.T) {
 				t.Fatalf("拒否しなかった: %q", got)
 			}
 		})
+	}
+}
+
+// 正本の固定版を書き換えた後に失敗しても、元の内容とファイルモードに戻る。
+func TestUpgradeRestoresPinnedCLIAfterFailure(t *testing.T) {
+	const source = ".standards/mise.project.toml"
+	tree, req := projectFixture(t)
+	write(t, tree.Root, "mise.toml", strings.Replace(read(t, tree.Root, "mise.toml"), "[tools]\n", "[tools]\n\"go:github.com/tqer39/dev-standards/cmd/dev-standards\" = \"0.4.1\"\n", 1))
+	plan, err := tree.Plan(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tree.Apply(plan); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(tree.Root, source)
+	if err := os.Chmod(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	before := read(t, tree.Root, source)
+	plan, err = tree.Plan(Request{Mode: "upgrade"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := 0
+	for i, c := range plan.Changes {
+		if c.Path == source {
+			next = i + 1
+		}
+	}
+	if next == 0 || next == len(plan.Changes) {
+		t.Fatalf("正本の後に書き込みがない: %+v", plan.Changes)
+	}
+	injected := errors.New("write failure")
+	if err := tree.apply(plan, func(i int) error {
+		if i != next {
+			return nil
+		}
+		if read(t, tree.Root, source) == before {
+			t.Fatal("失敗の前に正本が更新されていない")
+		}
+		return injected
+	}); !errors.Is(err, injected) {
+		t.Fatalf("rollback: %v", err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read(t, tree.Root, source) != before || info.Mode().Perm() != 0600 {
+		t.Fatalf("正本が元に戻らない: %v", info.Mode())
 	}
 }
