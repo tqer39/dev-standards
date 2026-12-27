@@ -36,7 +36,7 @@ archived 以外の全リポジトリから `.standards/` を持つものを毎�
 | `behind` | 適用版が、更新できる最新の Release より古い | 更新 PR を作る |
 | `update-pr-failed` | 更新 PR の CI が失敗している | 原因を直す |
 | `update-pr-stalled` | 更新 PR が 24 時間以上開いたまま | レビューとマージを進める |
-| `renovate-canonical` | 正本だけを上げた Renovate PR が落ちている | 同じブランチで `plan` と `apply` を行う。ロックに入る版（Node など）は `plan --upgrade` を使う |
+| `renovate-canonical` | 正本だけを上げた Renovate PR が落ちている | 同じブランチで `plan` と `apply` を行う。ロックに記録されるツールの更新は `plan --upgrade` を使う（「ツールだけの更新」の節） |
 | `lag-missing`・`lag-disabled`・`lag-stale` | Version Lag の検査がない、無効、8 日以上動いていない | 再生成するか、Actions の画面で有効にする |
 | `lag-failed` | 今の適用版で Version Lag が失敗した | 更新するか、原因を直して手動で再実行する |
 | `watch-disabled`・`watch-stale` | 控えの `fleet-watch.yml` が動いていない | Actions の画面で有効にする |
@@ -68,6 +68,30 @@ dev-standards apply --plan .standards/plans/upgrade.json
 
 **`adopt` で導入した利用先（`ai.targets` が空）に `sync` と `onboard` を使わない。**
 どちらも `ai.targets` に `codexcli` を足し、ワークフロー、hooks、AGENTS.md の共通の入口を生成して、導入の形を変えてしまう。
+
+`.standards/mise.project.toml` の `[tools]` に dev-standards の CLI を固定している利用先では、
+`plan --upgrade` がその固定版も更新先の版に上げる。README や CI など、ほかの場所に書いた版は手で直す。
+
+### ツールだけの更新
+
+`.standards/mise.project.toml` の `[tools]` だけを変えたときに使う `plan` は、
+変えたツールが `.standards/lock.json` に記録されるかで決まる。記録されるツールはプロファイルで違う。
+
+| プロファイル | `lock.json` に記録されるツール | キー |
+| --- | --- | --- |
+| `go` | go | `goVersion` |
+| `python-uv` | python、uv、go | `pythonVersion`、`uvVersion`、`goVersion` |
+| `node-npm` | node、go | `nodeVersion`、`goVersion` |
+| `mise-project` | `[tools]` のすべて | `projectToolsSha256`、`goVersion` |
+
+- 記録されるツールを変えたときは `plan --upgrade` を使う。通常の `plan` は
+  `lock does not match this CLI bundle` で止まる。
+- 記録されないツールを変えたときは、通常の `plan` でよい。`lock.json` は変わらない。
+
+たとえば `mise-project` の update-license-year では、shellcheck だけの更新でも `plan --upgrade` が要る。
+`python-uv` の agent-telemetry では、lefthook や node の更新で `lock.json` は変わらない。
+
+`plan --upgrade` は、使う CLI の版を適用版にする。ツールだけを更新するときは、適用中の版と同じ CLI を使う。
 
 最初の 1 件（agent-telemetry）で問題がないことを確かめてから、残りを進める。
 
