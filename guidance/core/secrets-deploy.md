@@ -1,6 +1,6 @@
 # 秘密の値とデプロイの流れを決まった名前と置き場所で扱う
 
-<!-- cspell:words tqer kazokubi quilna -->
+<!-- cspell:words tqer kazokubi quilna omnodi -->
 
 プロダクトの秘密の値（API トークン、OAuth の client secret、webhook の URL など）と、
 それを使うデプロイの流れを、決まった名前と置き場所で扱う。
@@ -174,9 +174,16 @@ Cloudflare のトークンは役目ごとに分ける。
 
 ## 既存のプロダクトの移行
 
-リポジトリに 1Password のトークンを置き、デプロイで 1Password から直接読んでいる既存のプロダクト（kazokubi、quilna）は、
-secrets-ops の Sync が動いてから、この決まりに移す。
-それまでは今の形のままでよい。移行は各プロダクトの担当が行う。
+次のリポジトリは、移行が済むまでの猶予として、表のやり方だけを今の形のまま続けてよい。
+
+| リポジトリ | 猶予で認めるやり方 | 移す時期 |
+| --- | --- | --- |
+| kazokubi、quilna | リポジトリに 1Password のトークンを置き、デプロイで 1Password から直接読む | secrets-ops の Sync が動いてから |
+| omnodi | `update-icons.yml` が使う `OP_SERVICE_ACCOUNT_TOKEN` を、omnodi の GitHub Secrets に置く | 別の作業で移す |
+| notifications | `scripts/setup_oauth.py` が、認証情報を手元の `token.pickle` に書き出す | 別の作業で移す |
+
+表にないリポジトリや、表のリポジトリの新しい用途には猶予を認めない。
+移行は各プロダクトの担当が行い、済んだものは表から外す。
 
 ## 人が残る手順
 

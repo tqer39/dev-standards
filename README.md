@@ -135,7 +135,7 @@ Cloudflare のデプロイ用トークンはプロダクトごとに分け、Syn
 秘密の値はログ、会話、引数、ファイル、PR、issue、通知に出さず、人が残る手順はエージェントがオーナーに頼みます。
 自律保守または rulesync の共通入口を導入した利用先へ `.standards/rules.md` として届きます。
 `check` と `verify` は 1Password や GitHub の状態を判定せず、`review_required` と報告します。
-kazokubi と quilna のようにリポジトリから 1Password を直接読む既存のプロダクトは、secrets-ops の Sync が動いてから移します。
+移行が済むまでの猶予は、[共通ルール](guidance/core/secrets-deploy.md#既存のプロダクトの移行)の表にあるリポジトリとやり方だけに認めます。
 既存利用先への配布には採用版の更新計画と適用が必要です。
 
 ## 旧委譲ルールの移行
