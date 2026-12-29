@@ -103,6 +103,43 @@ func TestSelfPathFallsBack(t *testing.T) {
 	}
 }
 
+// 第三者が所有するフォルダは、sticky が付いていても、祖先にあっても使わない。
+func TestReplaceProtectedRequiresTrustedOwners(t *testing.T) {
+	skipSelfPath(t)
+	ancestor, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent := filepath.Join(ancestor, "parent")
+	if err := os.Mkdir(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(parent, 0777|os.ModeSticky); err != nil {
+		t.Fatal(err)
+	}
+	if !replaceProtected(parent, fileOwner) {
+		t.Fatal("自分と root だけが所有する場所を拒否した")
+	}
+	for name, foreign := range map[string]string{"parent": parent, "ancestor": ancestor} {
+		target, err := os.Lstat(foreign)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// 他人の所有にするには root が要るので、所有者の読み取りだけを差し替える。
+		for reason, known := range map[string]bool{"other user": true, "unknown": false} {
+			owner := func(info os.FileInfo) (int, bool) {
+				if os.SameFile(info, target) {
+					return os.Geteuid() + 1, known
+				}
+				return fileOwner(info)
+			}
+			if replaceProtected(parent, owner) {
+				t.Fatalf("%s の所有者が %s なのに認めた", name, reason)
+			}
+		}
+	}
+}
+
 // Verify の子は実行中の CLI を PATH の先頭で見つけ、成功でも失敗でも一時フォルダを残さない。
 func TestVerifyPutsItselfOnThePath(t *testing.T) {
 	skipSelfPath(t)

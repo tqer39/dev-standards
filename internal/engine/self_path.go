@@ -34,7 +34,7 @@ func (t *Tree) selfPath() (string, func()) {
 	}
 	// リポジトリの中に作ると、検証記録の指紋に入る。
 	if parent == t.Root || strings.HasPrefix(parent, t.Root+string(filepath.Separator)) ||
-		strings.ContainsRune(parent, filepath.ListSeparator) || !replaceProtected(parent) {
+		strings.ContainsRune(parent, filepath.ListSeparator) || !replaceProtected(parent, fileOwner) {
 		return "", none
 	}
 	dir, err := os.MkdirTemp(parent, selfPathPrefix)
@@ -55,10 +55,14 @@ func (t *Tree) selfPath() (string, func()) {
 
 // replaceProtected は、dir の下に作ったフォルダをほかのユーザーが改名や削除で差し替えられないことを確かめる。
 // ほかのユーザーが書けるフォルダは、/tmp のように sticky が付いたものだけを認める。
-func replaceProtected(dir string) bool {
+// フォルダの所有者は sticky でも中身を改名でき、権限も変えられるので、所有者は自分か root に限る。
+func replaceProtected(dir string, owner func(os.FileInfo) (int, bool)) bool {
 	for {
 		info, err := os.Lstat(dir)
 		if err != nil || !info.IsDir() || info.Mode().Perm()&0022 != 0 && info.Mode()&os.ModeSticky == 0 {
+			return false
+		}
+		if uid, ok := owner(info); !ok || uid != 0 && uid != os.Geteuid() {
 			return false
 		}
 		parent := filepath.Dir(dir)
