@@ -81,9 +81,12 @@ func (t *Tree) Check() (Report, error) {
 // Verify executes the repository tasks explicitly, without claiming a review
 // of the language decision or a clean-machine bootstrap from static evidence.
 func (t *Tree) Verify(log io.Writer) (Report, error) {
+	dir, cleanup := t.selfPath()
+	defer cleanup()
 	return t.verify(t.Check, func(task string) error {
 		cmd := exec.Command("mise", "run", task)
 		cmd.Dir = t.Root
+		withPath(cmd, dir)
 		cmd.Stdout = log
 		cmd.Stderr = log
 		return cmd.Run()
