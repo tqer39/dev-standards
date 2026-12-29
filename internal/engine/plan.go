@@ -251,6 +251,7 @@ func (t *Tree) Plan(req Request) (*Plan, error) {
 	}
 	attributesLocal := p.Inputs[".standards/gitattributes.local"].Content
 	importedModes := map[string]uint32{}
+	recordedModes := map[string]uint32{}
 	if initial {
 		for _, entry := range []struct {
 			target, local string
@@ -461,7 +462,9 @@ func (t *Tree) Plan(req Request) (*Plan, error) {
 				}
 				current = p.Inputs[name]
 			}
-			if !equal(current, baseline) && !t.committedDeletion(name, current) {
+			if narrowedByUmask(current, baseline) {
+				recordedModes[name] = baseline.Mode
+			} else if !equal(current, baseline) && !t.committedDeletion(name, current) {
 				p.Conflicts = append(p.Conflicts, "managed file changed: "+name+"; move changes to its .standards source before reapplying")
 			}
 		}
@@ -487,13 +490,19 @@ func (t *Tree) Plan(req Request) (*Plan, error) {
 		}
 	}
 	state = State{1, bundle.Digest(), map[string]Snapshot{}}
+	// state には記録済みの mode を残し、clone した環境の umask で内容が変わらないようにする。
+	// state 自体は管理ファイルの全文を含むので、実際の mode のうち最も狭いものに合わせる。
+	stateMode := file("").Mode
 	for _, name := range managedPaths {
-		state.Files[name] = desired[name]
+		v := desired[name]
+		stateMode &= v.Mode
+		if mode, ok := recordedModes[name]; ok {
+			v.Mode = mode
+		}
+		state.Files[name] = v
 	}
 	stateFile := file(string(JSON(state)))
-	for _, v := range state.Files {
-		stateFile.Mode &= v.Mode
-	}
+	stateFile.Mode &= stateMode
 	desired[".standards/state.json"] = stateFile
 	paths := make([]string, 0, len(desired))
 	for name := range desired {

@@ -149,4 +149,12 @@ func file(content string) Snapshot { return Snapshot{true, content, 0644} }
 func equal(a, b Snapshot) bool {
 	return a.Exists == b.Exists && a.Content == b.Content && a.Mode == b.Mode
 }
+
+// narrowedByUmask は、内容が同じで、グループとその他の権限だけが記録より狭いことを確かめる。
+// Git は所有者の実行権しか記録しないので、umask 077 の clone では 0644 のファイルが 0600 になる。
+// 所有者の権限（実行権を含む）の違いと、記録より広い権限は、これまでどおり変更として扱う。
+func narrowedByUmask(current, baseline Snapshot) bool {
+	return current.Exists && baseline.Exists && current.Content == baseline.Content && current.Mode != baseline.Mode &&
+		current.Mode&0700 == baseline.Mode&0700 && current.Mode&^baseline.Mode == 0
+}
 func normalized(s string) string { return strings.ReplaceAll(s, "\r\n", "\n") }
