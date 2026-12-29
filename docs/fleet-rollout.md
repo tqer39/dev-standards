@@ -71,6 +71,11 @@ dev-standards apply --plan .standards/plans/upgrade.json
 
 `.standards/mise.project.toml` の `[tools]` に dev-standards の CLI を固定している利用先では、
 `plan --upgrade` がその固定版も更新先の版に上げる。README や CI など、ほかの場所に書いた版は手で直す。
+タスクの中で CLI を固定している利用先（`go install` のコミット SHA など）の版は上がらないので、`.standards/lock.json` の版を読む形にする。
+
+CLI を `mise.toml` に固定していない利用先では、`mise exec` ではなく
+`mise run -t go:github.com/tqer39/dev-standards/cmd/dev-standards@<版> <タスク>` で動かす。
+`mise exec` で指定した版は中の `mise run` に伝わらず、`No version is set for shim` で失敗する。
 
 ### ツールだけの更新
 

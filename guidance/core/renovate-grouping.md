@@ -91,6 +91,8 @@ glob・正規表現・条件付きルール・manager 固有のオブジェク�
 
 `pass` はローカルの保護ルールがあるという意味に限る。ホスト側の force、プリセット、
 脆弱性アラートなどによる実効設定の上書きは、Renovate の設定とログで別途確認する。
+継承したプリセットの `vulnerabilityAlerts` に `automerge: true` があると、脆弱性の更新では正本の `automerge: false` が効かない。
+プリセットから外すか、利用先の設定で `vulnerabilityAlerts.automerge` を `false` にする。
 正本が mise マネージャーで検出されることも Dependency Dashboard や抽出ログで確認する。
 検出されない場合は mise の `managerFilePatterns` に
 `/^[.]standards/mise[.]project[.]toml$/` を追加し、更新 PR が正本を対象にすることを確認する。
