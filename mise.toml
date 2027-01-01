@@ -8,7 +8,7 @@ node = "26.15.1"
 "npm:markdownlint-cli2" = "0.24.2"
 "npm:cspell" = "10.7.0"
 "aqua:zizmorcore/zizmor" = "1.33.1"
-"aqua:betterleaks/betterleaks" = "1.10.1"
+"aqua:betterleaks/betterleaks" = "2.0.3"
 
 [tasks.bootstrap]
 depends = ["bootstrap:textlint"]
